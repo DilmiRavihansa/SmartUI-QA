@@ -1,3 +1,4 @@
+import { applyApplicationTheme } from './applyTheme'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, seedMode, seedWorkspace, type Annotation, type HistoryEntry, type Mode, type ModeData, type Workspace } from './api'
 import { FINDINGS, SCANS, type Decision, type Finding, type Project, type Scan } from './fixtures'
@@ -30,7 +31,7 @@ export function Provider({ children }: { children: ReactNode }) {
   useEffect(() => { api.load().then((w) => { ref.current = w; setWs(w); setReady(true) }); api.liveAvailable().then(setLive).catch(() => setLive(false)) }, [])
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
-    const applyTheme = () => document.documentElement.classList.toggle('dark', ws.theme === 'dark' || (ws.theme === 'system' && media.matches))
+    const applyTheme = () => applyApplicationTheme(ws.theme,media.matches)
     applyTheme()
     media.addEventListener('change', applyTheme)
     return () => media.removeEventListener('change', applyTheme)

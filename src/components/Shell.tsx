@@ -1,3 +1,4 @@
+import { isDarkTheme } from '../lib/themes'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Bot, ChevronRight, Command, Database, FileText, FlaskConical, FolderKanban, Gauge, ListChecks, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, ScanLine, Search, Server, Settings, Sun, X } from 'lucide-react'
@@ -60,7 +61,6 @@ function Rail({ compact,onNavigate,onToggle,canToggle,onSearch,onClose }: { comp
     <div className="nav-brand-row"><Link className="nav-brand" to="/overview" onClick={onNavigate} aria-label="SmartUI QA home" title={compact?'SmartUI QA':undefined}><Logo size={compact?31:34}/>{!compact&&<span className="nav-brand-text"><Wordmark/><small>QUALITY COMMAND</small></span>}</Link>{onClose&&<button type="button" className="nav-drawer-close" aria-label="Close navigation" onClick={onClose}><X size={19}/></button>}</div>
     <div className="nav-rail-scroll">
       <div className="nav-quick-actions">
-        <Link className="nav-new-scan" to="/scans/new" onClick={onNavigate} aria-label="New scan" title={compact?'New scan':undefined}><Plus size={19}/>{!compact&&<span>New scan</span>}</Link>
         <button type="button" className="nav-search-launch" onClick={onSearch} aria-label="Search navigation" title={compact?'Search navigation (Ctrl+K)':undefined}><Search size={17}/>{!compact&&<><span>Find a page</span><kbd>Ctrl K</kbd></>}</button>
       </div>
       <nav className="nav-primary" aria-label="Primary">
@@ -117,7 +117,7 @@ function CommandLauncher({open,onClose}:{open:boolean;onClose:()=>void}) {
 }
 
 const crumbs:Record<string,[string,{label:string;to:string}|null]>={
-  overview:['Command center',{label:'New scan',to:'/scans/new'}],projects:['Projects',null],scans:['Scans',{label:'New scan',to:'/scans/new'}],
+  overview:['Command center',{label:'New scan',to:'/scans/new'}],projects:['Projects',null],scans:['Scans',null],
   review:['Review',null],reports:['Reports',null],dataset:['Dataset',null],experiments:['Experiments',null],settings:['Settings',null],
 }
 export default function Shell({children}:{children:ReactNode}) {
@@ -129,7 +129,7 @@ export default function Shell({children}:{children:ReactNode}) {
   const [launcher,setLauncher]=useState(false)
   const drawerRef=useRef<HTMLDialogElement>(null)
   const reviewRoute=/\/review\//.test(loc.pathname)
-  const compact=reviewRoute||!wide||collapsed
+  const compact=!wide||collapsed
   const railWidth=compact?COMPACT_WIDTH:EXPANDED_WIDTH
   useEffect(()=>{setDrawer(false);setLauncher(false)},[loc.pathname])
   useEffect(()=>{if(desktop)setDrawer(false);const el=drawerRef.current;if(!el)return;if(drawer&&!desktop){if(!el.open)el.showModal()}else if(el.open)el.close()},[drawer,desktop])
@@ -141,13 +141,13 @@ export default function Shell({children}:{children:ReactNode}) {
   const [clock,setClock]=useState(()=>new Date())
   useEffect(()=>{if(!overview)return;const t=window.setInterval(()=>setClock(new Date()),1000);return()=>window.clearInterval(t)},[overview])
   const systemDark=useMedia('(prefers-color-scheme: dark)')
-  const dark=ws.theme==='dark'||(ws.theme==='system'&&systemDark)
+  const dark=isDarkTheme(ws.theme,systemDark)
   const projects=data.projects.filter(p=>!p.archived)
-  const act=seg==='projects'?{label:'New project',to:'/projects?new=1'}:seg==='reports'||seg==='dataset'||seg==='experiments'||seg==='settings'?null:action
+  const act=seg==='projects'||seg==='reports'||seg==='dataset'||seg==='experiments'||seg==='settings'?null:action
   const sub=loc.pathname.split('/').slice(2).join(' / ')
   return <NavCtx.Provider value={{openNav:()=>setDrawer(true)}}>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:p-2">Skip to content</a>
-    {desktop&&<aside className="nav-desktop-rail print:hidden" style={{width:railWidth}}><Rail compact={compact} canToggle={wide&&!reviewRoute} onToggle={()=>setCollapsed(c=>!c)} onSearch={openSearch}/></aside>}
+    {desktop&&<aside className="nav-desktop-rail print:hidden" style={{width:railWidth}}><Rail compact={compact} canToggle={wide} onToggle={()=>setCollapsed(c=>!c)} onSearch={openSearch}/></aside>}
     {!desktop&&<dialog className="nav-mobile-dialog print:hidden" ref={drawerRef} aria-label="Navigation" onCancel={e=>{e.preventDefault();setDrawer(false)}} onClose={()=>setDrawer(false)} onClick={e=>{if(e.target===e.currentTarget)setDrawer(false)}}><div className="nav-mobile-panel"><Rail compact={false} canToggle={false} onNavigate={()=>setDrawer(false)} onClose={()=>setDrawer(false)} onSearch={openSearch}/></div></dialog>}
     <CommandLauncher open={launcher} onClose={()=>setLauncher(false)}/>
     <div style={{marginLeft:desktop?railWidth:0}} className="qa-main min-h-screen min-w-0 print:!ml-0">

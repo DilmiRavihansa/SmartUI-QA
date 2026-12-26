@@ -220,7 +220,7 @@ export default function Review() {
       </header>
       <section className="review-overview" aria-label="Review progress">
         <div className="review-progress">
-          <span className="review-progress-ring" style={{background:`conic-gradient(#83eaf4 ${pct}%, #26485b 0)`}}><span>{pct}%</span></span>
+          <span className="review-progress-ring" style={{background:`conic-gradient(var(--qa-tone-83eaf4, #83eaf4) ${pct}%, var(--qa-tone-26485b, #26485b) 0)`}}><span>{pct}%</span></span>
           <div><span>Review completion</span><strong>{reviewed} of {findings.length} reviewed</strong><div className="review-progress-track" role="progressbar" aria-label="Reviewed candidates" aria-valuenow={reviewed} aria-valuemin={0} aria-valuemax={findings.length}><i style={{width:`${pct}%`}}/></div></div>
         </div>
         <button className="review-overview-card review-overview-pending" aria-pressed={sp.get('status')==='unreviewed'&&!sp.get('pred')} onClick={()=>quickFilter('unreviewed')}><span className="review-overview-icon"><CircleAlert size={20}/></span><span><span>Awaiting review</span><strong>{pending}</strong></span><ChevronRight size={15}/></button>

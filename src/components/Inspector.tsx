@@ -1,3 +1,4 @@
+import { FindingJourneyEditor } from './JourneyResearch'
 import { Bot, ChevronDown, Copy, Lightbulb, FileSearch, CircleAlert, ClipboardList } from 'lucide-react'
 import type { Finding, Observation } from '../lib/fixtures'
 import { PredictionBadge, pctText, fmtDate } from './ui'
@@ -47,6 +48,7 @@ export default function Inspector({ f, selected, history, say }: { f: Finding; s
         <p>{f.summary}</p>
         <div className="review-assistant-note"><CircleAlert size={14}/><span>Simulated evidence, method v0.1. No probability or live AI inference.</span></div>
       </section>
+      <FindingJourneyEditor finding={f}/>
       <section className="review-metrics" aria-label="Evidence measurements">
         <h3>Measured impact <span>Demo values</span></h3>
         <dl>{f.metrics.map(m=><div key={m.key} className="review-metric">

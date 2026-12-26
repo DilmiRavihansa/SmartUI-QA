@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bot, CheckCircle2, ChevronRight, CircleAlert, Database, FlaskConical, HardDrive, LockKeyhole, Monitor, Moon, Palette, Radar, RotateCcw, Server, Settings2, ShieldCheck, Smartphone, Sun, Trash2, Workflow } from 'lucide-react'
+import { ArrowRight, Bot, CheckCircle2, ChevronRight, CircleAlert, Database, FlaskConical, Flame, Flower2, Gem, HardDrive, Hexagon, Leaf, LockKeyhole, Monitor, Moon, Palette, Radar, RotateCcw, Server, Settings2, ShieldCheck, Smartphone, Snowflake, Sparkles, Sun, Trash2, Workflow, Zap } from 'lucide-react'
+import { PALETTES, isCustomTheme, themeColor, type ApplicationTheme } from '../lib/themes'
 import { useApp } from '../lib/store'
 import './Settings.css'
 
@@ -14,8 +15,20 @@ const NAV=[
 const THEMES=[
   {value:'system',name:'System',description:'Follow your device',icon:Monitor},
   {value:'light',name:'Light',description:'Bright application shell',icon:Sun},
-  {value:'dark',name:'Dark',description:'Low-light command console',icon:Moon},
+  {value:'dark',name:'Dark',description:'Original cyan command console',icon:Moon},
+  {value:'aurora',name:PALETTES.aurora.name,description:PALETTES.aurora.description,icon:Sparkles},
+  {value:'emerald',name:PALETTES.emerald.name,description:PALETTES.emerald.description,icon:Leaf},
+  {value:'ember',name:PALETTES.ember.name,description:PALETTES.ember.description,icon:Flame},
+  {value:'glacier',name:PALETTES.glacier.name,description:PALETTES.glacier.description,icon:Snowflake},
+  {value:'obsidian',name:PALETTES.obsidian.name,description:PALETTES.obsidian.description,icon:Gem},
+  {value:'rose',name:PALETTES.rose.name,description:PALETTES.rose.description,icon:Flower2},
+  {value:'lime',name:PALETTES.lime.name,description:PALETTES.lime.description,icon:Zap},
+  {value:'titanium',name:PALETTES.titanium.name,description:PALETTES.titanium.description,icon:Hexagon},
 ] as const
+function themePreview(value:ApplicationTheme):CSSProperties|undefined {
+  if(!isCustomTheme(value))return undefined
+  return {'--preview-bg':themeColor('#0c2034',value),'--preview-side':themeColor('#07131f',value),'--preview-panel':themeColor('#21495f',value),'--preview-accent':themeColor('#75e9f5',value),'--preview-line':themeColor('#446b83',value)} as CSSProperties
+}
 const MODULES=[
   {name:'axe-core accessibility checks',reason:'Optional module is not installed.',icon:ShieldCheck},
   {name:'Adaptive width sampling',reason:'Not implemented. Planned as a separate experiment.',icon:Smartphone},
@@ -49,11 +62,13 @@ export default function Settings() {
         <section className="settings-panel settings-content" aria-label={section.name}>
           <header className="settings-panel-head"><span className="settings-panel-icon"><section.icon size={19}/></span><div><h3>{section.name}</h3><p>{section.description}</p></div></header>
           {active==='appearance'&&<div className="settings-content-body">
-            <div className="settings-subheading"><h4>Application theme</h4><p>Select the theme for the application shell. Screenshot colors remain unchanged.</p></div>
-            <div className="settings-theme-grid" role="group" aria-label="Application theme">
-              {THEMES.map(t=><button type="button" key={t.value} aria-pressed={ws.theme===t.value} onClick={()=>patch({theme:t.value})} className={`settings-theme-card ${ws.theme===t.value?'settings-theme-selected':''}`}><span className={`settings-theme-preview settings-theme-${t.value}`} aria-hidden="true"><i/><span><i/><i/><i/></span></span><span className="settings-theme-card-title"><t.icon size={16}/><strong>{t.name}</strong>{ws.theme===t.value&&<CheckCircle2 size={15}/>}</span><small>{t.description}</small></button>)}
+            <div className="settings-subheading"><h4>Application theme</h4><p>Choose a theme to personalize the command center, navigation and workspace panels. Your selection is saved automatically.</p></div>
+            <div className="settings-theme-collection">
+            {([{title:'Standard themes',themes:THEMES.slice(0,3)},{title:'Command center collection',themes:THEMES.slice(3)}]).map(group=><section key={group.title} className="settings-theme-group"><h5>{group.title}</h5><div className="settings-theme-grid" role="group" aria-label={group.title}>
+              {group.themes.map(t=><button type="button" key={t.value} aria-pressed={ws.theme===t.value} onClick={()=>patch({theme:t.value})} className={`settings-theme-card ${ws.theme===t.value?'settings-theme-selected':''}`}><span className={`settings-theme-preview settings-theme-${t.value}`} style={themePreview(t.value)} aria-hidden="true"><i/><span><i/><i/><i/><i/></span></span><span className="settings-theme-card-title"><t.icon size={16}/><strong>{t.name}</strong>{ws.theme===t.value&&<CheckCircle2 size={15}/>}</span><small>{t.description}</small></button>)}
+            </div></section>)}
             </div>
-            <div className="settings-info-row"><Palette size={18}/><div><strong>Current theme: {currentTheme.name}</strong><p>The command-center panels retain their navy palette while the surrounding application follows your chosen theme.</p></div></div>
+            <div className="settings-info-row"><Palette size={18}/><div><strong>Current theme: {currentTheme.name}</strong><p>{isCustomTheme(ws.theme)?'Your custom palette is saved in this browser and applied across the command center.':'Standard themes preserve the original command-center appearance.'} Captured screenshots, evidence overlays, status colors and printable report content retain their original colors.</p></div></div>
           </div>}
           {active==='capture'&&<div className="settings-content-body">
             <div className="settings-subheading"><h4>Viewport presets</h4><p>Default responsive capture dimensions. Edit per scan or project.</p></div>

@@ -1,3 +1,5 @@
+import { ResearchWorkflow } from '../components/JourneyResearch'
+import { evidenceFor, OUTCOME_LABEL, RECOVERY_LABEL, EFFORT_FIELDS, SEVERITIES, type SeverityLevel } from '../lib/severity'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Bot, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, CircleHelp, ClipboardCheck, Crosshair, Database, Eye, EyeOff, FileImage, Layers3, ListChecks, Loader2, LockKeyhole, Maximize, Monitor, Radar, ScanLine, ShieldAlert, Smartphone, Tablet, Users, ZoomIn, ZoomOut } from 'lucide-react'
@@ -70,6 +72,7 @@ export default function Dataset() {
   const [rev,setRev]=useState<'A'|'B'>('A')
   const [i,setI]=useState(0)
   const [label,setLabel]=useState<L|null>(null)
+  const [severity,setSeverity]=useState<SeverityLevel|null>(null)
   const [note,setNote]=useState<string|null>(null)
   const [el,setEl]=useState<'target'|'cover'|null>(null)
   const [missed,setMissed]=useState('')
@@ -84,8 +87,9 @@ export default function Dataset() {
   const current=Math.max(0,Math.min(i,findings.length-1))
   const f=mode==='demo'?findings[current]:undefined
   const mine=f?anns.find(a=>a.captureId===f.id&&a.reviewer===rev&&!a.missed):undefined
+  const context=f?evidenceFor(data.journeyEvidence,f.id,mode==='demo'):null
   const selectedEl=el??(f?.cover&&mine?.element===f.cover.selector?'cover':'target')
-  const resetDraft=()=>{setLabel(null);setNote(null);setEl(null);setMissed('');setErr('')}
+  const resetDraft=()=>{setSeverity(null);setLabel(null);setNote(null);setEl(null);setMissed('');setErr('')}
   const choose=(index:number)=>{if(busy||index===current||index<0||index>=findings.length)return;setI(index);resetDraft()}
   const chooseReviewer=(r:'A'|'B')=>{if(busy||r===rev)return;setRev(r);resetDraft()}
   const add=(a:Omit<Annotation,'id'|'at'>)=>update(d=>({...d,annotations:[...d.annotations.filter(x=>!(x.captureId===a.captureId&&x.reviewer===a.reviewer&&!!x.missed===!!a.missed&&!a.missed)),{...a,id:crypto.randomUUID(),at:new Date().toISOString()}]}))
@@ -93,7 +97,7 @@ export default function Dataset() {
     const selected=label??mine?.label
     if(!f||!selected||busy)return
     setBusy('label');setErr('')
-    try{await add({captureId:f.id,reviewer:rev,label:selected,note:note??mine?.note??'',element:selectedEl==='cover'&&f.cover?f.cover.selector:f.target.selector});say(`Label saved for ${f.id}`)}
+    try{await add({captureId:f.id,reviewer:rev,label:selected,severityLabel:severity??mine?.severityLabel??'Unassessed',note:note??mine?.note??'',element:selectedEl==='cover'&&f.cover?f.cover.selector:f.target.selector});say(`Label saved for ${f.id}`)}
     catch{setErr('The label could not be saved. Your draft is preserved; try again.')}
     finally{setBusy(null)}
   }
@@ -112,6 +116,7 @@ export default function Dataset() {
   ]
   return <div className="dataset-page">
     <header className="dataset-page-header"><div><span className="dataset-kicker"><Database size={15}/> Research workspace</span><h1>Dataset</h1><p>Independent labeling, capture evidence and reviewer agreement.</p></div>{f&&<div className="dataset-reviewer-switch" role="group" aria-label="Reviewer"><span><Users size={15}/> Reviewer</span>{(['A','B'] as const).map(r=><button key={r} type="button" disabled={!!busy} aria-pressed={rev===r} onClick={()=>chooseReviewer(r)}><span>{r}</span> Reviewer {r}</button>)}</div>}</header>
+    <ResearchWorkflow planned/>
     <section className="dataset-console" aria-label="Dataset analysis command center">
       <header className="dataset-console-head"><div><span className="dataset-console-icon"><Radar size={24}/></span><div><h2>Dataset analysis center</h2><p>{mode==='demo'?'Demo workspace - illustrative captures':'Real workspace - independent labeling'}</p></div></div><span className="dataset-tag"><span className="dataset-status-dot"/> {f?`Reviewer ${rev} active`:'No captures'}</span></header>
       <div className="dataset-stats">{stats.map(s=><div className={`dataset-stat dataset-tone-${s.tone}`} key={s.label}><span className="dataset-stat-icon"><s.icon size={20}/></span><div><span>{s.label}</span><strong>{s.value}</strong></div></div>)}</div>
@@ -133,11 +138,12 @@ export default function Dataset() {
               <form className="dataset-panel dataset-form" aria-label="Independent annotation" onSubmit={e=>{e.preventDefault();void saveLabel()}}>
                 <header className="dataset-panel-head"><span className="dataset-panel-icon"><Crosshair size={18}/></span><div><h3>Independent annotation</h3><p>Reviewer {rev} / {f.id}</p></div></header>
                 <fieldset disabled={!!busy}><legend>Affected element</legend><label className={`dataset-selector ${selectedEl==='target'?'dataset-selector-active':''}`}><input type="radio" name="el" checked={selectedEl==='target'} onChange={()=>setEl('target')}/><span><small>Target element</small><code>{f.target.selector}</code></span></label>{f.cover&&<label className={`dataset-selector ${selectedEl==='cover'?'dataset-selector-active':''}`}><input type="radio" name="el" checked={selectedEl==='cover'} onChange={()=>setEl('cover')}/><span><small>Other element</small><code>{f.cover.selector}</code></span></label>}</fieldset>
+                <fieldset disabled={!!busy}><legend>Independent journey severity label</legend>{context&&<div className="dataset-journey-context"><p><strong>{context.source==='illustrative'?'Illustrative task context':'Reviewer-entered task context'}</strong></p><p>{context.task||'Task not recorded'} / {context.step||'Step not recorded'}</p><p>{OUTCOME_LABEL[context.outcome]} · {RECOVERY_LABEL[context.recovery]}</p>{context.recovery==='workaround'&&<p>{EFFORT_FIELDS.map(x=>`${x.label}: ${context[x.key]??'Unknown'}`).join(' · ')}</p>}<p>{context.note}</p></div>}<label className="dataset-field-label" htmlFor="severity-label">Human severity judgment</label><select id="severity-label" className="field" value={severity??mine?.severityLabel??'Unassessed'} onChange={e=>setSeverity(e.target.value as SeverityLevel)}><option value="Unassessed">Unassessed — insufficient evidence</option>{SEVERITIES.map(s=><option key={s}>{s}</option>)}</select><p className="dataset-help">Judge the task and recovery effort independently; the computed severity estimate is not shown here. Demo labels are not held-out research data.</p></fieldset>
                 <fieldset disabled={!!busy}><legend>Choose label</legend><div className="dataset-labels">{LABELS.map(l=><label key={l.value} className={`dataset-label-card dataset-label-${l.value} ${(label??mine?.label)===l.value?'dataset-label-selected':''}`}><input type="radio" name="lab" checked={(label??mine?.label)===l.value} onChange={()=>setLabel(l.value)}/><l.icon size={18}/><span><strong>{l.label}</strong><small>{l.description}</small></span></label>)}</div></fieldset>
                 <label className="dataset-field-label" htmlFor="en">Evidence note</label><textarea id="en" rows={3} placeholder="Describe what you observed..." disabled={!!busy} value={note??mine?.note??''} onChange={e=>setNote(e.target.value)}/>
                 {err.startsWith('The label')&&<p className="dataset-error" role="alert">{err}</p>}
                 <button type="submit" className="dataset-primary" disabled={!!busy||!(label??mine?.label)}>{busy==='label'?<Loader2 size={17} className="animate-spin"/>:<ClipboardCheck size={17}/>} {busy==='label'?'Saving label...':mine?`Update label as reviewer ${rev}`:`Save label as reviewer ${rev}`}</button>
-                <p className="dataset-help">{mine?`Saved by reviewer ${rev}: ${mine.label}.`:'Prediction remains hidden until your label is saved.'}</p>
+                <p className="dataset-help">{mine?`Saved by reviewer ${rev}: ${mine.label}; severity ${mine.severityLabel??'Unassessed'}.`:'Prediction remains hidden until your label is saved.'}</p>
               </form>
             </aside>
           </div>

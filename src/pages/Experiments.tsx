@@ -1,3 +1,5 @@
+import { ResearchWorkflow } from '../components/JourneyResearch'
+import { SEVERITY_METHOD } from '../lib/severity'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, ArrowRight, BarChart3, Bot, CheckCircle2, ChevronRight, CircleAlert, ClipboardCheck, Crosshair, Database, Download, FileChartColumn, FlaskConical, GitCompare, Grid2X2, Layers3, LockKeyhole, Radar, ScanLine, ShieldCheck, Workflow } from 'lucide-react'
@@ -18,7 +20,7 @@ const METRICS=[
   {key:'fp',label:'FP / 100',formula:'FP per 100 candidates',description:'False positives normalized to the number of candidates.',calculate:()=>fpPer100({tp:0,fp:0,fn:0},0)},
 ] as const
 const zero={tp:0,fp:0,fn:0}
-const settings={schema:'smartui-eval-settings/1',methods:METHODS.map(m=>({id:m.k,name:m.name})),split:'by website before model selection; near-identical views kept together',thresholdsLocked:false,matching:'one-to-one by page, width, category and affected element; missed ground truth counts as FN',metrics:{precision:'TP/(TP+FP)',recall:'TP/(TP+FN)',f1:'2TP/(2TP+FP+FN)',fpPer100Candidates:'FP/candidates*100'},undefinedMetric:'N/A',frozenCaptures:null,heldOutSites:null}
+const settings={schema:'smartui-eval-settings/1',methods:METHODS.map(m=>({id:m.k,name:m.name})),split:'by website before model selection; near-identical views kept together',thresholdsLocked:false,matching:'one-to-one by page, width, category and affected element; missed ground truth counts as FN',metrics:{precision:'TP/(TP+FP)',recall:'TP/(TP+FN)',f1:'2TP/(2TP+FP+FN)',fpPer100Candidates:'FP/candidates*100'},undefinedMetric:'N/A',frozenCaptures:null,heldOutSites:null,journeySeverity:{method:SEVERITY_METHOD,weights:{journey:0.6,recovery:0.4},plannedComparisons:['visual-only severity baseline','journey impact only','journey impact + recovery effort','trained AI using both features'],label:'Independent user-task severity labels',evaluation:'Held-out sites; macro F1, ordinal MAE and per-level confusion matrix',evaluated:false}}
 
 export default function Experiments() {
   const { findings, data, mode, liveAvailable }=useApp()
@@ -39,13 +41,14 @@ export default function Experiments() {
       <div><span className="experiment-kicker"><FlaskConical size={15}/> Research workspace</span><h1>Experiments</h1><p>Compare layout-detection methods on the same held-out sites and frozen captures.</p></div>
       <div className="experiment-heading-actions"><Link className="btn" to="/dataset"><Database size={16}/> Dataset</Link><button className="btn btn-primary" onClick={()=>download('evaluation-settings.json','application/json',JSON.stringify(settings,null,2))}><Download size={16}/> Evaluation settings</button></div>
     </header>
+    <ResearchWorkflow findings={findings}/>
     <section className="experiment-console" aria-label="Evaluation command center">
       <header className="experiment-console-head"><div><span className="experiment-head-icon"><Radar size={23}/></span><div><h2>AI research command center</h2><p>{mode==='demo'?'Demo workspace':'Real workspace'} / Method evaluation and experimental protocol</p></div></div><span className="experiment-status"><span/> Evaluation not started</span></header>
       <div className="experiment-kpis">{stats.map(s=><div className={`experiment-kpi experiment-tone-${s.tone}`} key={s.label}><span className="experiment-kpi-icon"><s.icon size={21}/></span><div><span>{s.label}</span><strong>{s.value}</strong><small>{s.note}</small></div></div>)}</div>
       <div className="experiment-main-grid">
         <section className="experiment-panel experiment-methods">
           <header className="experiment-panel-head"><span className="experiment-panel-icon"><GitCompare size={18}/></span><div><h3>Method comparison lab</h3><p>Select a method to inspect its evidence pipeline.</p></div></header>
-          <div className="experiment-research-question"><span><Crosshair size={16}/> Research question</span><p>Does combining geometry, visible pixels and CSS context reduce false alarms compared with geometry alone?</p></div>
+          <div className="experiment-research-question"><span><Crosshair size={16}/> Research question</span><p>Can user journey impact and recovery effort improve severity prediction over visual-only evidence? Evaluate geometry, pixels and CSS as detection baselines, then compare severity models using independent task labels.</p></div>
           <div className="experiment-method-list" role="group" aria-label="Select comparison method">
             {METHODS.map(m=><button type="button" key={m.k} aria-pressed={selected===m.k} onClick={()=>setSelected(m.k)} className={`experiment-method-card experiment-method-${m.k.toLowerCase()} ${selected===m.k?'experiment-method-selected':''}`}>
               <span className="experiment-method-icon"><m.icon size={22}/></span>
@@ -70,6 +73,7 @@ export default function Experiments() {
           <Link className="experiment-primary" to="/dataset"><Database size={15}/> Open dataset <ArrowRight size={15}/></Link>
         </aside>
       </div>
+      <section className="experiment-panel experiment-protocol"><header className="experiment-panel-head"><span className="experiment-panel-icon"><GitCompare size={18}/></span><div><h3>Journey-based severity evaluation</h3><p>Proposed ablation study — no measured results yet</p></div></header><div className="experiment-protocol-grid"><div><span>Baseline</span><strong>Visual-only severity</strong><p>Compare with geometry, pixel and CSS features.</p></div><div><span>Impact only</span><strong>User journey</strong><p>Task completion and affected step.</p></div><div><span>Combined</span><strong>Journey + recovery</strong><p>Extra clicks, retries, scrolling and time.</p></div><div><span>Future model</span><strong>AI severity prediction</strong><p>Train on independent severity labels. Evaluate macro F1 and ordinal mean absolute error on held-out sites.</p></div></div></section>
       <section className="experiment-panel experiment-results" aria-label="Evaluation results">
         <header className="experiment-panel-head"><span className="experiment-panel-icon"><BarChart3 size={19}/></span><div><h3>Evaluation results</h3><p>Performance metrics appear after a valid held-out evaluation.</p></div><span className="experiment-tag">No recorded run</span></header>
         <div className="experiment-results-grid">

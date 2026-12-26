@@ -1,157 +1,116 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { ResearchWorkflow } from '../components/JourneyResearch'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, CircleAlert, CloudUpload, Crosshair, FileImage, Globe2, Laptop, Layers3, LockKeyhole, Monitor, MoveHorizontal, Plus, Radar, ScanLine, Scissors, Settings2, ShieldCheck, Smartphone, Tablet, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bot, Camera, CheckCircle2, ChevronRight, CircleAlert, Code2, Crosshair, Globe2, LayoutDashboard, Layers3, ListTree, LockKeyhole, Monitor, MoveHorizontal, Radar, ScanLine, Scissors, ShieldCheck, Smartphone, Tablet, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { parseViewports, validateTarget, type Viewport } from '../lib/validate'
+import { Thumb } from '../components/PagePreview'
+import { PredictionBadge } from '../components/ui'
 import './Scans.css'
 import './NewScan.css'
 
-const PRESETS: Viewport[] = [[360, 800], [390, 844], [768, 1024], [1024, 768], [1440, 900]].map(([w, h]) => ({ w, h, on: true }))
-const STEPS = [
-  { title: 'Target', description: 'Project and page URL', icon: Globe2 },
-  { title: 'Viewports', description: 'Responsive device sizes', icon: Monitor },
-  { title: 'Detection', description: 'QA checks and options', icon: Settings2 },
-]
+const PRESETS: Viewport[] = [[360,800],[390,844],[768,1024],[1024,768],[1440,900]].map(([w,h])=>({w,h,on:true}))
+const SCOPES = [
+  { value:'all', label:'All screens', detail:'Mobile, tablet & desktop', icon:Layers3 },
+  { value:'mobile', label:'Mobile web', detail:'Phone viewports', icon:Smartphone },
+  { value:'desktop', label:'Desktop web', detail:'Laptop & desktop', icon:Monitor },
+] as const
+type Scope = typeof SCOPES[number]['value']
 const CHECKS = [
-  { key: 'overlap', title: 'Element overlap', description: 'Find components that intersect and may obstruct content.', icon: Layers3 },
-  { key: 'clipping', title: 'Content clipping', description: 'Find content cut off by its container or viewport.', icon: Scissors },
-  { key: 'overflow', title: 'Horizontal overflow', description: 'Find content that extends beyond horizontal boundaries.', icon: MoveHorizontal },
+  { name:'Element overlap', icon:Layers3 },
+  { name:'Clipped content', icon:Scissors },
+  { name:'Horizontal overflow', icon:MoveHorizontal },
+  { name:'Page errors', icon:Code2 },
+] as const
+const WORKFLOW = [
+  { title:'Validate target', detail:'Review the entered URL and authorized origin.', icon:ShieldCheck },
+  { title:'Discover application pages', detail:'Plan same-origin route and link discovery.', icon:Globe2 },
+  { title:'Identify page sections', detail:'Plan layout and component inspection per page.', icon:ListTree },
+  { title:'Detect UI issues', detail:'Plan geometry and page-error checks across viewports.', icon:Crosshair },
+  { title:'Capture screenshot evidence', detail:'Plan automatic screenshots and defect locations.', icon:Camera },
+  { title:'Assess user journey impact', detail:'Plan task and affected step analysis.', icon:ListTree },
+  { title:'Measure recovery effort', detail:'Plan comparison of extra clicks, retries, scrolls and task time.', icon:Crosshair },
+  { title:'Predict severity', detail:'Combine journey impact and recovery effort; unmeasured inputs remain unknown.', icon:Bot },
+  { title:'Organize scan results', detail:'Plan page, section, issue and evidence grouping.', icon:LayoutDashboard },
 ] as const
 
-function DeviceIcon({ width, size=23 }: {width:number;size?:number}) {
-  const Icon=width<600?Smartphone:width<900?Tablet:width<1200?Laptop:Monitor
-  return <Icon size={size} strokeWidth={1.65}/>
+function devicesFor(scope:Scope, defaults:Viewport[]):Viewport[]{
+  const choose=(v:Viewport)=>scope==='all'||(scope==='mobile'?v.w<600:v.w>=900)
+  const selected=defaults.filter(choose)
+  return selected.length?selected:PRESETS.filter(choose)
 }
-function DeviceLabel({ width }: {width:number}) {
-  return <>{width<600?'Mobile':width<900?'Tablet':width<1200?'Laptop':'Desktop'}</>
-}
+function DeviceIcon({width,size=17}:{width:number;size?:number}){const Icon=width<600?Smartphone:width<900?Tablet:Monitor;return <Icon size={size}/>}
 
-export default function NewScan() {
-  const { liveAvailable, data, mode } = useApp()
-  const [params] = useSearchParams()
-  const projects = data.projects.filter((p) => !p.archived)
-  const [projectId, setProjectId] = useState(params.get('project') ?? projects[0]?.id ?? '')
-  const project = projects.find((p) => p.id === projectId)
-  const [step, setStep] = useState(0)
-  const [url, setUrl] = useState(project?.origin ?? '')
-  const [auth, setAuth] = useState(false)
-  const [touched, setTouched] = useState(false)
-  const [vps, setVps] = useState<Viewport[]>(parseViewports(project?.viewports ?? '') ?? PRESETS)
-  const [cw, setCw] = useState('')
-  const [ch, setCh] = useState('')
-  const [checks, setChecks] = useState({ overlap: true, clipping: true, overflow: true })
-  const [settle, setSettle] = useState(500)
-  const [img, setImg] = useState<string | null>(null)
-  const [imageName,setImageName] = useState('')
-  const [imageError,setImageError] = useState('')
-  const [dragging,setDragging] = useState(false)
-  const imageInput=useRef<HTMLInputElement>(null)
-  useEffect(() => () => { if (img) URL.revokeObjectURL(img) }, [img])
-  useEffect(() => {
-    const next = projects.find((p) => p.id === params.get('project')) ?? projects[0]
-    setProjectId(next?.id ?? '')
-    setUrl(next?.origin ?? '')
-    setVps(parseViewports(next?.viewports ?? '') ?? PRESETS)
-    setStep(0)
-    setAuth(false)
-    setTouched(false)
-  }, [mode])
-  const urlErr = validateTarget(url)
-  const originMismatch = !urlErr && project && (validateTarget(project.origin) !== null || new URL(url).origin !== new URL(project.origin).origin)
-  const dup = vps.some((a, i) => vps.findIndex((b) => b.w === a.w && b.h === a.h) !== i)
-  const bad = vps.some((v) => !(Number.isInteger(v.w) && Number.isInteger(v.h) && v.w >= 200 && v.w <= 4000 && v.h >= 200 && v.h <= 4000))
-  const active = vps.filter((v) => v.on)
-  const stepErr = [urlErr ?? (!project ? 'Select an active project first.' : originMismatch ? 'Page URL must match the permitted project origin.' : !auth ? 'Confirm you are authorized to scan this page.' : null), dup ? 'Two viewports are identical.' : bad ? 'Sizes must be whole numbers from 200 to 4000 CSS px.' : !active.length ? 'Select at least one viewport.' : null, !Object.values(checks).some(Boolean) ? 'Enable at least one check.' : !Number.isInteger(settle) || settle < 100 || settle > 5000 ? 'Layout settle limit must be 100 to 5000 ms.' : null]
-  const readyCount=stepErr.filter(e=>!e).length
-  const readyPct=Math.round(readyCount/3*100)
-  const enabledChecks=CHECKS.filter(c=>checks[c.key])
-  const customValid=Number.isInteger(+cw)&&Number.isInteger(+ch)&&+cw>=200&&+cw<=4000&&+ch>=200&&+ch<=4000&&!vps.some(v=>v.w===+cw&&v.h===+ch)
-  const addCustom = () => {
-    const w = +cw, h = +ch
-    if (!(Number.isInteger(w) && Number.isInteger(h) && w >= 200 && w <= 4000 && h >= 200 && h <= 4000)) return
-    if (vps.some((v) => v.w === w && v.h === h)) return
-    setVps([...vps, { w, h, on: true }]); setCw(''); setCh('')
+export default function NewScan(){
+  const {mode,data,scans,findings}=useApp()
+  const [params]=useSearchParams()
+  const requestedProject=params.get('project')
+  const projects=data.projects.filter(p=>!p.archived)
+  const initial=projects.find(p=>p.id===requestedProject)
+  const [projectId,setProjectId]=useState(initial?.id??'')
+  const [url,setUrl]=useState(initial?.origin??'')
+  const [auth,setAuth]=useState(false)
+  const [scope,setScope]=useState<Scope>('all')
+  const [touched,setTouched]=useState(false)
+  const [phase,setPhase]=useState(-1)
+  const project=projects.find(p=>p.id===projectId)
+  const urlError=validateTarget(url)
+  const originMismatch=Boolean(!urlError&&project&&(validateTarget(project.origin)!==null||new URL(url).origin!==new URL(project.origin).origin))
+  const targetError=urlError??(originMismatch?'The URL must match the selected project’s permitted origin.':null)
+  const ready=!targetError&&auth
+  const viewports=devicesFor(scope,parseViewports(project?.viewports??'')??PRESETS)
+  const running=phase>=0&&phase<WORKFLOW.length
+  const completed=phase===WORKFLOW.length
+  const progress=completed?100:running?Math.round(phase/WORKFLOW.length*100):0
+  const targetUrl=targetError?null:url.trim()
+  const recordedScans=mode==='demo'?scans.slice(0,2):[]
+  useEffect(()=>{
+    const p=projects.find(item=>item.id===requestedProject)
+    setProjectId(p?.id??'');setUrl(p?.origin??'');setScope('all');setTouched(false);setAuth(false);setPhase(-1)
+  },[mode,requestedProject])
+  useEffect(()=>{
+    if(!running)return
+    const timeout=window.setTimeout(()=>setPhase(p=>Math.min(WORKFLOW.length,p+1)),700)
+    return()=>window.clearTimeout(timeout)
+  },[phase,running])
+  function selectProject(id:string){
+    const p=projects.find(item=>item.id===id)
+    setProjectId(id);if(p)setUrl(p.origin);setAuth(false);setTouched(false);setPhase(-1)
   }
-  function selectProject(id:string) {
-    const p=projects.find(x=>x.id===id)
-    setProjectId(id);setUrl(p?.origin??'');setVps(parseViewports(p?.viewports??'')??PRESETS);setAuth(false);setTouched(false)
-  }
-  function selectImage(file?:File) {
-    if(!file) return
-    if(!['image/png','image/jpeg'].includes(file.type)) {setImageError('Choose a PNG or JPEG screenshot.');return}
-    setImageError('');setImageName(file.name);setImg(URL.createObjectURL(file))
-  }
-  function dropImage(event:DragEvent<HTMLDivElement>) {event.preventDefault();setDragging(false);selectImage(event.dataTransfer.files[0])}
-
-  return (
-    <div className="scan-page newscan-page">
-      <header className="scan-page-heading">
-        <div className="min-w-0"><Link to="/scans" className="scan-back"><ArrowLeft size={14}/> All scans</Link><div className="scan-kicker"><Radar size={14}/> Scan operations</div><h1>New scan</h1><p>Build a responsive UI quality test and review its configuration before capture.</p></div>
-        <span className="newscan-header-status"><span className={liveAvailable?'status-dot online':'status-dot'}/>{liveAvailable?'Capture worker reachable':'Capture worker disconnected'}</span>
-      </header>
-
-      <section className="newscan-workspace" aria-label="Scan configuration command center">
-        <header className="newscan-workspace-head"><div className="newscan-workspace-title"><span className="newscan-title-icon"><ScanLine size={22}/></span><div><h2>Scan setup console</h2><p>{mode==='demo'?'Demo workspace':'Real workspace'} · Configure target and QA checks</p></div></div><span className="newscan-workspace-phase"><span className="newscan-phase-dot"/> Configuration</span></header>
-        <ol className="newscan-steps" aria-label="Configuration steps">
-          {STEPS.map((s,i)=><li key={s.title}><button type="button" className={`newscan-step ${step===i?'newscan-step-active':''} ${i<step&&!stepErr[i]?'newscan-step-complete':''}`} aria-current={step===i?'step':undefined} disabled={i>step&&stepErr.slice(0,i).some(Boolean)} onClick={()=>setStep(i)}><span className="newscan-step-icon">{i<step&&!stepErr[i]?<CheckCircle2 size={20}/>:<s.icon size={20}/>}</span><span className="newscan-step-copy"><strong>{s.title}</strong><small>{s.description}</small></span><span className="newscan-step-num">0{i+1}</span></button></li>)}
-        </ol>
-        <div className="newscan-layout">
-          <section className="newscan-panel newscan-main-panel">
-            <div className="newscan-panel-head"><div className="newscan-panel-title"><span className="newscan-panel-icon">{step===0?<Globe2 size={18}/>:step===1?<Monitor size={18}/>:<Crosshair size={18}/>}</span><div><h3>{['Target configuration','Viewport configuration','Detection settings'][step]}</h3><p>{['Choose an authorized application page.','Set the exact browser capture dimensions.','Choose the defects and capture controls to use.'][step]}</p></div></div><span className="newscan-step-count">Step {step+1} / 3</span></div>
-
-            {step===0&&<div className="newscan-target-layout">
-              <div className="newscan-target-fields">
-                <div className="newscan-field-group"><label htmlFor="prj">Application project</label><div className="newscan-input-shell"><Layers3 size={17}/><select id="prj" disabled={!projects.length} value={project?.id??''} onChange={e=>selectProject(e.target.value)}><option value="">{projects.length?'Select a project':'Create a project first'}</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.origin}</option>)}</select></div>{!projects.length&&<Link to="/projects?new=1" className="newscan-inline-link">Create project <ArrowRight size={13}/></Link>}</div>
-                <div className="newscan-field-group"><label htmlFor="url">Page URL</label><div className={`newscan-input-shell ${touched&&urlErr?'newscan-invalid':''}`}><Globe2 size={17}/><input id="url" inputMode="url" placeholder="https://example.com/page" value={url} onBlur={()=>setTouched(true)} onChange={e=>setUrl(e.target.value)} aria-invalid={touched&&!!urlErr} aria-describedby="url-e"/></div><p id="url-e" className={`newscan-help ${touched&&urlErr?'newscan-error':''}`}>{touched&&urlErr?urlErr:'Public HTTP or HTTPS URLs only. Internal and private destinations are blocked.'}</p></div>
-                {project&&<div className="newscan-origin-info"><span><LockKeyhole size={13}/> Permitted origin</span><strong title={project.origin}>{project.origin}</strong></div>}
-                <label className={`newscan-auth-card ${auth?'newscan-authorized':''}`}><span className="newscan-auth-icon"><ShieldCheck size={23}/></span><span><strong>Authorized target</strong><small>I have permission to scan this page. The scan will not submit forms or collect credentials.</small></span><input type="checkbox" checked={auth} onChange={e=>setAuth(e.target.checked)}/></label>
-                {touched&&stepErr[0]&&!urlErr&&<p className="newscan-error" role="alert"><CircleAlert size={14}/>{stepErr[0]}</p>}
-              </div>
-              <div className="newscan-import">
-                <div className="newscan-import-heading"><FileImage size={17}/><div><h4>Screenshot import</h4><p>Optional · Local preview only</p></div></div>
-                <div className={`newscan-dropzone ${dragging?'newscan-dragging':''}`} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={dropImage}>
-                  <input ref={imageInput} type="file" accept="image/png,image/jpeg" className="sr-only" tabIndex={-1} aria-label="Screenshot to import" onChange={e=>{selectImage(e.target.files?.[0]);e.target.value=''}}/>
-                  {img?<div className="newscan-image-preview"><img src={img} alt="Imported screenshot for manual annotation"/><strong title={imageName}>{imageName}</strong><div><button type="button" onClick={()=>imageInput.current?.click()}>Replace</button><button type="button" onClick={()=>{setImg(null);setImageName('');setImageError('')}}><X size={13}/> Remove</button></div></div>:<button type="button" className="newscan-drop-button" onClick={()=>imageInput.current?.click()}><span className="newscan-upload-icon"><CloudUpload size={29}/></span><strong>Drop a screenshot</strong><span>or <b>browse files</b></span><small>PNG or JPEG</small></button>}
-                </div>
-                {imageError&&<p className="newscan-error" role="alert">{imageError}</p>}
-                <p className="newscan-help">The image stays in your browser. DOM, computed CSS and interaction evidence are unavailable for imports. Drawing annotations is deferred.</p>
-              </div>
-            </div>}
-
-            {step===1&&<div className="newscan-viewport-step">
-              <div className="newscan-setting-row"><span><strong>{active.length} / {vps.length} viewports selected</strong><small>Fixed-width captures · CSS pixels</small></span><div className="newscan-small-actions"><button type="button" onClick={()=>setVps(vps.map(v=>({...v,on:true})))}>Select all</button><button type="button" onClick={()=>setVps(vps.map(v=>({...v,on:false})))}>Clear</button></div></div>
-              <div className="newscan-device-grid">{vps.map((v,i)=><div key={i} className={`newscan-device ${v.on?'newscan-device-selected':''}`}><div className="newscan-device-head"><span className="newscan-device-icon"><DeviceIcon width={v.w}/></span><div><strong><DeviceLabel width={v.w}/></strong><small>{v.w} × {v.h}</small></div><input aria-label={`Include ${v.w} by ${v.h}`} type="checkbox" checked={v.on} onChange={e=>setVps(vps.map((x,j)=>j===i?{...x,on:e.target.checked}:x))}/></div><div className="newscan-size-inputs"><label><span>Width</span><input aria-label={`Viewport ${i+1} width`} type="number" min={200} max={4000} value={v.w} onChange={e=>setVps(vps.map((x,j)=>j===i?{...x,w:+e.target.value}:x))}/></label><span>×</span><label><span>Height</span><input aria-label={`Viewport ${i+1} height`} type="number" min={200} max={4000} value={v.h} onChange={e=>setVps(vps.map((x,j)=>j===i?{...x,h:+e.target.value}:x))}/></label>{i>=PRESETS.length&&<button className="newscan-remove-device" type="button" aria-label={`Remove ${v.w} by ${v.h}`} onClick={()=>setVps(vps.filter((_,j)=>j!==i))}><Trash2 size={15}/></button>}</div></div>)}</div>
-              <div className="newscan-custom"><div><h4>Custom viewport</h4><p>Add any unique size from 200 to 4000 CSS px.</p></div><div><label><span>Width (px)</span><input placeholder="Width" aria-label="Custom width" type="number" min={200} max={4000} value={cw} onChange={e=>setCw(e.target.value)}/></label><span>×</span><label><span>Height (px)</span><input placeholder="Height" aria-label="Custom height" type="number" min={200} max={4000} value={ch} onChange={e=>setCh(e.target.value)}/></label><button type="button" disabled={!customValid} onClick={addCustom}><Plus size={15}/> Add</button></div></div>
-              {stepErr[1]&&<p className="newscan-error" role="alert"><CircleAlert size={14}/>{stepErr[1]}</p>}
-              <p className="newscan-help">Each selected size gets a primary capture. Adaptive sampling is not implemented.</p>
-            </div>}
-
-            {step===2&&<div className="newscan-detection-step">
-              <div className="newscan-setting-row"><span><strong>UI defect detection</strong><small>{enabledChecks.length} of 3 checks enabled</small></span><Crosshair size={19} className="newscan-accent"/></div>
-              <fieldset className="newscan-check-list"><legend className="sr-only">Defect checks</legend>{CHECKS.map(c=><label key={c.key} className={`newscan-check-card ${checks[c.key]?'newscan-check-selected':''}`}><span className="newscan-check-icon"><c.icon size={21}/></span><span><strong>{c.title}</strong><small>{c.description}</small></span><input type="checkbox" checked={checks[c.key]} onChange={e=>setChecks({...checks,[c.key]:e.target.checked})}/></label>)}</fieldset>
-              <fieldset className="newscan-capture-settings"><legend>Capture settings</legend><div className="newscan-protected-option"><ShieldCheck size={17}/><span><strong>Stable screenshots</strong><small>Wait for fonts and reduce animations</small></span><span className="newscan-fixed-tag">Always on</span></div><div className="newscan-protected-option"><LockKeyhole size={17}/><span><strong>Mask sensitive fields</strong><small>Mask sensitive inputs before storing captures</small></span><span className="newscan-fixed-tag">Always on</span></div><div className="newscan-settle-row"><div><label htmlFor="settle">Layout settle limit</label><p>100–5000 milliseconds</p></div><div><input id="settle" type="number" value={settle} min={100} max={5000} onChange={e=>setSettle(+e.target.value)}/><span>ms</span></div></div></fieldset>
-              <div className="newscan-module-note"><CircleAlert size={16}/><span>Accessibility checks are unavailable because the optional axe-core module is not installed.</span></div>
-              {stepErr[2]&&<p className="newscan-error" role="alert"><CircleAlert size={14}/>{stepErr[2]}</p>}
-            </div>}
-
-            <div className="newscan-panel-footer"><button type="button" className="newscan-secondary-button" disabled={step===0} onClick={()=>setStep(step-1)}><ArrowLeft size={15}/> Back</button><span>Step {step+1} of {STEPS.length}</span>{step<2?<button type="button" className="newscan-primary-button" onClick={()=>{setTouched(true);if(!stepErr[step])setStep(step+1)}}>Continue <ArrowRight size={15}/></button>:<button type="button" className="newscan-primary-button" disabled={!liveAvailable||stepErr.some(Boolean)} aria-describedby="start-why"><ScanLine size={16}/> Start scan</button>}</div>
-            {step===2&&<p id="start-why" className="newscan-help">{!liveAvailable?'Live mode is disabled: the capture worker is not reachable. ':''}{stepErr.find(Boolean)??''}</p>}
-          </section>
-
-          <aside className="newscan-panel newscan-summary" aria-label="Live-updating scan configuration summary">
-            <div className="newscan-panel-head"><div className="newscan-panel-title"><span className="newscan-panel-icon"><Radar size={18}/></span><div><h3>Scan readiness</h3><p>Configuration summary</p></div></div><span className="newscan-summary-live"><span/> Updating</span></div>
-            <div className="newscan-readiness-stage"><div className="newscan-radar-grid" aria-hidden="true"/><div className="newscan-radar-orbit" aria-hidden="true"/><div className="newscan-radar-ticks" aria-hidden="true"/><div className="newscan-readiness-ring" style={{background:`conic-gradient(#83edf6 ${readyPct}%,#24465b ${readyPct}% 100%)`}}><div><Crosshair size={20}/><strong>{readyCount}<small>/3</small></strong><span>SECTIONS READY</span></div></div></div>
-            <div className="newscan-readiness-list">{STEPS.map((s,i)=><div key={s.title}><span className={`newscan-readiness-icon ${!stepErr[i]?'newscan-ready':''}`}>{!stepErr[i]?<CheckCircle2 size={15}/>:<CircleAlert size={15}/>}</span><span>{s.title}</span><strong className={!stepErr[i]?'newscan-ready-text':''}>{!stepErr[i]?'Ready':'Needs input'}</strong></div>)}</div>
-            <div className="newscan-summary-divider"/>
-            <div className="newscan-summary-target"><span><Globe2 size={14}/> TARGET</span><strong>{url||'Not configured'}</strong></div>
-            <div className="newscan-summary-metrics"><div><span><Monitor size={14}/> Viewports</span><strong>{active.length}</strong></div><div><span><Crosshair size={14}/> Checks</span><strong>{enabledChecks.length}</strong></div></div>
-            <div className="newscan-summary-devices" aria-label="Selected devices">{active.length?active.map((v,i)=><span key={i} title={`${v.w} × ${v.h}`}><DeviceIcon width={v.w} size={15}/><small>{v.w}</small></span>):<span className="newscan-help">No viewports selected</span>}</div>
-            <p className="newscan-help">{active.length} primary captures, plus isolated recaptures when overlap is suspected.</p><div className="newscan-summary-checks">{enabledChecks.map(c=><span key={c.key}><CheckCircle2 size={12}/> {c.title}</span>)}</div>
-            <div className="newscan-worker-note"><span className={liveAvailable?'status-dot online':'status-dot'}/><div><strong>{liveAvailable?'Worker reachable':'Worker disconnected'}</strong><p>{liveAvailable?'Capture availability is reported by the existing worker.':mode==='demo'?'Live capture is unavailable. Configure the scan or explore recorded demo results.':'Live capture is unavailable. Switch to the demo workspace to explore example results.'}</p></div></div>
-            {mode==='demo'&&!liveAvailable&&<Link to="/scans/scan-024" className="newscan-demo-link">Open a demo scan <ChevronRight size={14}/></Link>}
-          </aside>
+  function start(){setTouched(true);if(ready)setPhase(0)}
+  return <div className="scan-page newscan-page">
+    <header className="scan-page-heading"><div className="min-w-0"><Link to="/scans" className="scan-back"><ArrowLeft size={14}/> All scans</Link><div className="scan-kicker"><Radar size={14}/> Scan operations</div><h1>New scan</h1><p>Plan a scan of a running web application across pages, sections and responsive devices.</p></div></header>
+    <section className="newscan-workspace" aria-label="URL scan command center">
+      <header className="newscan-workspace-head"><div className="newscan-workspace-title"><span className="newscan-title-icon"><ScanLine size={24}/></span><div><h2>Application scan</h2><p>Enter your authorized live website or mobile web application URL.</p></div></div><span className="newscan-workspace-phase"><span className="newscan-phase-dot"/> Frontend preview</span></header>
+      <div className="newscan-url-grid">
+        <form className="newscan-panel newscan-url-panel" onSubmit={e=>{e.preventDefault();if(running)setPhase(-1);else start()}} aria-label="Application scan URL">
+          <div className="newscan-panel-title"><span className="newscan-panel-icon"><Globe2 size={23}/></span><div><h3>Application URL</h3><p>Running application only</p></div></div>
+          <div className="newscan-field-group"><label htmlFor="scan-url">Website or mobile web URL</label><div className={`newscan-input-shell ${touched&&targetError?'newscan-invalid':''}`}><Globe2 size={19}/><input id="scan-url" inputMode="url" placeholder="https://your-application.com" value={url} disabled={running} onChange={e=>{setUrl(e.target.value);setAuth(false);setTouched(false);setPhase(-1)}} onBlur={()=>setTouched(true)} aria-invalid={touched&&!!targetError} aria-describedby="scan-url-help" spellCheck={false} autoComplete="off"/></div><p id="scan-url-help" className={touched&&targetError?'newscan-error':'newscan-help'}>{touched&&targetError?targetError:'Use a public HTTP or HTTPS URL. Native mobile app packages and private/internal URLs are not supported here.'}</p></div>
+          <fieldset className="newscan-scope"><legend>Responsive scan coverage</legend><div>{SCOPES.map(s=><button key={s.value} type="button" aria-pressed={scope===s.value} disabled={running} onClick={()=>{setScope(s.value);setPhase(-1)}}><s.icon size={22}/><strong>{s.label}</strong><small>{s.detail}</small></button>)}</div></fieldset>
+          <div className="newscan-viewport-chips" aria-label="Planned viewports">{viewports.map(v=><span key={v.w+'x'+v.h}><DeviceIcon width={v.w}/>{v.w} × {v.h}</span>)}</div>
+          {projects.length>0&&<details className="newscan-optional-project" open={projectId?true:undefined}><summary>Saved project (optional)</summary><div><label htmlFor="scan-project">Associate with a permitted origin</label><div className="newscan-input-shell"><Layers3 size={16}/><select id="scan-project" value={projectId} disabled={running} onChange={e=>selectProject(e.target.value)}><option value="">No saved project — preview only</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></div>{project&&<p className="newscan-help"><LockKeyhole size={13}/> {project.origin}</p>}</div></details>}
+          <label className={`newscan-auth-card ${auth?'newscan-authorized':''}`}><span className="newscan-auth-icon"><ShieldCheck size={23}/></span><span><strong>Authorized application</strong><small>I own this application or have permission to test it.</small></span><input type="checkbox" checked={auth} disabled={running} onChange={e=>{setAuth(e.target.checked);setPhase(-1)}}/></label>
+          <div className="newscan-url-footer"><button type="submit" className="newscan-primary-button" disabled={!running&&!ready}>{running?<X size={19}/>:<ScanLine size={19}/>} {running?'Cancel preview':completed?'Preview scan again':'Preview full application scan'}{!running&&<ArrowRight size={18}/>}</button><p className="newscan-help">{running?'Preview runs automatically; no configuration steps to fill.':!ready?'Enter a valid URL and confirm authorization.':'Valid target. Live page discovery and capture require a connected scanner.'}</p></div>
+        </form>
+        <aside className="newscan-panel newscan-summary" aria-label="Scan workflow preview">
+          <div className="newscan-panel-title"><span className="newscan-panel-icon"><Bot size={22}/></span><div><h3>QA analysis agent</h3><p>{running?'Workflow preview active':completed?'Preview completed':'Waiting for application URL'}</p></div></div>
+          <div className={`newscan-readiness-stage ${running?'newscan-agent-active':''}`} aria-hidden="true"><div className="newscan-radar-grid"/><div className="newscan-radar-orbit"/><div className="newscan-radar-ticks"/><div className="newscan-readiness-ring" style={{background:`conic-gradient(var(--qa-tone-8cebf5, #8cebf5) ${progress}%,var(--qa-tone-234b60, #234b60) 0)`}}><div><Bot size={34}/><strong>{progress}<small>%</small></strong><span>PREVIEW PROGRESS</span></div></div></div>
+          <p className="newscan-agent-message" role="status">{running?WORKFLOW[phase].detail:completed?'Preview finished. No application pages were scanned and no screenshots were captured.':'Ready to preview an authorized application scan.'}</p>
+          <div className="newscan-workflow-progress" role="progressbar" aria-label="Simulated workflow progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{width:progress+'%'}}/></div>
+          <ul className="newscan-automatic-phases" aria-label="Automatic workflow preview">{WORKFLOW.map((stage,i)=>{const active=running&&i===phase,done=phase>i;return <li key={stage.title} className={active?'newscan-phase-active':done?'newscan-phase-done':''}><span>{done?<CheckCircle2 size={16}/>:<stage.icon size={16}/>}</span><strong>{stage.title}</strong><small>{active?'Previewing':done?'Previewed':'Planned'}</small></li>})}</ul>
+        </aside>
+      </div>
+      <div className="newscan-worker-warning"><CircleAlert size={19}/><div><strong>Frontend-only scan preview</strong><p>The browser cannot crawl, inspect or automatically screenshot arbitrary external websites across origins. This page does not send the URL to a scanner or generate live findings. Existing recorded demo findings remain separate.</p></div></div>
+      <ResearchWorkflow planned/>
+      <section className="newscan-results" aria-label="Application UI scan results">
+        <header className="newscan-results-heading"><div><h2>UI scan results</h2><p>Page and section discovery, UI problems, and associated screenshot evidence.</p></div><span className="newscan-result-state">{completed?'Preview only — no live results':running?'Preview in progress':'Awaiting live scan'}</span></header>
+        <div className="newscan-result-grid">
+          <section className="newscan-panel newscan-result-panel"><div className="newscan-panel-title"><span className="newscan-panel-icon"><ListTree size={20}/></span><div><h3>Pages &amp; sections</h3><p>Automatic discovery plan</p></div></div><div className="newscan-result-metric"><strong>—</strong><span>Discovered pages</span></div><div className="newscan-target-row"><Globe2 size={17}/><div><strong>Requested entry page</strong><span title={targetUrl??undefined}>{targetUrl??'Enter an application URL'}</span></div></div><div className="newscan-empty-result"><ListTree size={25}/><strong>No routes or sections discovered</strong><p>Discovered page URLs and section names will appear after a real scan.</p></div></section>
+          <section className="newscan-panel newscan-result-panel"><div className="newscan-panel-title"><span className="newscan-panel-icon"><Crosshair size={20}/></span><div><h3>UI bugs &amp; errors</h3><p>Planned defect categories</p></div></div><div className="newscan-result-metric"><strong>—</strong><span>Detected issues</span></div><div className="newscan-check-categories">{CHECKS.map(c=><div key={c.name}><c.icon size={17}/><span>{c.name}</span><small>Not tested</small></div>)}</div><div className="newscan-empty-result"><Crosshair size={25}/><strong>No new findings available</strong><p>Live issues will be linked to their affected page, section and viewport.</p></div></section>
+          <section className="newscan-panel newscan-result-panel"><div className="newscan-panel-title"><span className="newscan-panel-icon"><Camera size={20}/></span><div><h3>Screenshot evidence</h3><p>Automatic capture plan</p></div></div><div className="newscan-result-metric"><strong>—</strong><span>Captured screenshots</span></div><div className="newscan-capture-placeholder"><Camera size={32}/><strong>No screenshot captured</strong><span>Live captures and highlighted issue locations will appear here.</span></div><div className="newscan-capture-queue">{viewports.map(v=><span key={v.w+'x'+v.h}><DeviceIcon width={v.w}/>{v.w} × {v.h}<small>Pending capture</small></span>)}</div></section>
         </div>
       </section>
-    </div>
-  )
+      {recordedScans.length>0&&<details className="newscan-demo-examples"><summary><span><LayoutDashboard size={18}/> Recorded demo examples — separate from the entered URL</span><ChevronRight size={17}/></summary><div className="newscan-demo-body"><p>These are seeded example pages with simulated measurements and illustrative previews, not results from this scan.</p><div className="newscan-demo-pages">{recordedScans.map(scan=>{const issues=findings.filter(f=>f.scanId===scan.id);return <article key={scan.id}><header><div><strong>{scan.run} / Demo page</strong><span>{scan.url}</span></div><Link to={`/scans/${scan.id}/results`}>View results <ArrowRight size={13}/></Link></header>{issues.slice(0,4).map(f=><Link key={f.id} to={`/scans/${scan.id}/review/${f.id}`} className="newscan-demo-finding"><Thumb f={f} size={48}/><div><strong>{f.title}</strong><small>{f.target.label} / {f.width}px</small><PredictionBadge p={f.prediction}/></div><ChevronRight size={16}/></Link>)}{issues.length===0&&<p>No recorded findings for this demo page.</p>}</article>})}</div></div></details>}
+    </section>
+  </div>
 }

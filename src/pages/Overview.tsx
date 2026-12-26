@@ -1,3 +1,4 @@
+import { ResearchWorkflow } from '../components/JourneyResearch'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Activity, ArrowRight, ArrowUpRight, AudioLines, CheckCircle2, ChevronRight, CircleAlert, Command, Crosshair, Database, FileText, FolderKanban, Layers3, ListChecks, Radio, ScanLine, Server, ShieldAlert, Sparkles, Volume2, VolumeX } from 'lucide-react'
@@ -145,7 +146,7 @@ export default function Overview() {
   const reviewed = current.length - pending
   const percent = (n: number, d: number) => d ? Math.round(n / d * 100) : 0
   const gauges = [
-    { label: 'Captured', value: coverage, available: total > 0, detail: `${captured}/${total} widths`, color: '#54e5f8' },
+    { label: 'Captured', value: coverage, available: total > 0, detail: `${captured}/${total} widths`, color: 'var(--qa-tone-54e5f8, #54e5f8)' },
     { label: 'Reviewed', value: percent(reviewed, current.length), available: current.length > 0, detail: `${reviewed}/${current.length} candidates`, color: '#9c9bff' },
     { label: 'Harmful', value: percent(harmful, current.length), available: current.length > 0, detail: `${harmful}/${current.length} predicted`, color: '#f69ca7' },
   ]
@@ -160,6 +161,7 @@ export default function Overview() {
         </div>
       </div>
 
+      <ResearchWorkflow findings={current} link={reviewLink}/>
       <div className="mission-grid">
         <section className="mission-panel mission-pipeline">
           <header className="mission-panel-heading"><h2><Radio size={14} /> QA pipeline</h2>{run && <span className="mission-tiny">{run.stages.filter(s => s.done).length}/{run.stages.length}</span>}</header>
@@ -231,7 +233,7 @@ export default function Overview() {
           <header className="mission-panel-heading"><h2><Activity size={14}/> Quality monitor</h2><span className="mission-tiny">Latest scan</span></header>
           <div className="mission-gauges">
             {gauges.map(g => <div key={g.label} className="mission-gauge">
-              <div className="gauge-ring" style={{background: `conic-gradient(${g.color} ${g.available ? g.value : 0}%, #233e50 0)`}}>
+              <div className="gauge-ring" style={{background: `conic-gradient(${g.color} ${g.available ? g.value : 0}%, var(--qa-tone-233e50, #233e50) 0)`}}>
                 <div className="gauge-inner"><strong style={{color:g.color}}>{g.available ? g.value + '%' : '—'}</strong></div>
               </div>
               <strong>{g.label}</strong><span>{g.detail}</span>

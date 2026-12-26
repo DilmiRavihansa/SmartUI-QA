@@ -1,3 +1,5 @@
+import { ResearchWorkflow, SeverityTag } from '../components/JourneyResearch'
+import { evidenceFor, estimateSeverity } from '../lib/severity'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, CheckCircle2, ChevronRight, CircleAlert, Clock, Crosshair, FileText, Globe2, Layers3, Monitor, Plus, Radar, RefreshCw, ScanLine, Search, ShieldAlert, Smartphone, X } from 'lucide-react'
@@ -22,7 +24,7 @@ function ScanRadar({scan,cancelled=false}:{scan?:Scan;cancelled?:boolean}) {
   return <div className={`scan-radar-stage ${scan?.status==='running'&&!cancelled?'scan-radar-active':''}`}>
     <div className="scan-radar-grid" aria-hidden="true"/><div className="scan-radar-cross scan-radar-cross-x" aria-hidden="true"/><div className="scan-radar-cross scan-radar-cross-y" aria-hidden="true"/>
     <div className="scan-radar-dial" aria-hidden="true"/><div className="scan-radar-ring scan-radar-outer" aria-hidden="true"/><div className="scan-radar-ring scan-radar-inner" aria-hidden="true"/><div className="scan-radar-sweep" aria-hidden="true"/>
-    <div className="scan-radar-gauge" style={{background:`conic-gradient(#7cecf9 ${pct}%,#234b60 ${pct}% 100%)`}}><div className="scan-radar-face"><ScanLine size={24} strokeWidth={1.5}/><span className="scan-radar-value">{total?pct+'%':'—'}</span><span>CAPTURE COVERAGE</span><small>{captured} / {total} viewports</small></div></div>
+    <div className="scan-radar-gauge" style={{background:`conic-gradient(var(--qa-tone-7cecf9, #7cecf9) ${pct}%,var(--qa-tone-234b60, #234b60) ${pct}% 100%)`}}><div className="scan-radar-face"><ScanLine size={24} strokeWidth={1.5}/><span className="scan-radar-value">{total?pct+'%':'—'}</span><span>CAPTURE COVERAGE</span><small>{captured} / {total} viewports</small></div></div>
     <div className="scan-radar-marker marker-one" aria-hidden="true"/><div className="scan-radar-marker marker-two" aria-hidden="true"/>
   </div>
 }
@@ -99,6 +101,7 @@ export function ScanList() {
       </div>
       <div className="scan-command-foot"><span>{mode==='demo'?'Demo workspace · Simulated measurements':'Real workspace · Recorded data'}</span><span>Capture status reflects recorded data, not a simulated live scan.</span></div>
     </section>
+    <ResearchWorkflow findings={scan?findings.filter(f=>f.scanId===scan.id):[]}/>
     {scan&&<><section className="scan-evidence-section"><div className="scan-section-head"><div><h2>Viewport capture health</h2><p>{scan.run} · Evidence availability by screen size</p></div><Link to={`/scans/${scan.id}`} className="scan-text-link">Capture details <ArrowRight size={14}/></Link></div><CaptureGrid scan={scan}/></section><ScanFindingPreview scan={scan}/></>}
   </div>
 }
@@ -125,19 +128,20 @@ export function ScanActivity() {
     </section>
     <section className="scan-evidence-section"><div className="scan-section-head"><div><h2>Viewport evidence</h2><p>{done} of {s.widths.length} captured</p></div></div><CaptureGrid scan={s} detailed/></section>
     <p className="meta mt-3">Blocked targets (private, loopback, link-local and metadata addresses) are rejected before capture. None occurred in this scan.</p>
+    <ResearchWorkflow findings={fs}/>
     <ScanFindingPreview scan={s}/>
   </div>
 }
 export function ScanResults() {
-  const { id } = useParams(); const { scans, findings: all, statusOf, data } = useApp(); const nav = useNavigate()
+  const { id } = useParams(); const { scans, findings: all, statusOf, data, mode } = useApp(); const nav = useNavigate()
   const [sp, setSp] = useSearchParams(); const [tab, setTab] = useState<'raw' | 'grouped' | 'reviewed'>('raw')
-  const [sort, setSort] = useState<{ k: 'id' | 'width' | 'type' | 'pred' | 'status'; asc: boolean }>({ k: 'id', asc: true })
+  const [sort, setSort] = useState<{ k: 'id' | 'width' | 'type' | 'pred' | 'severity' | 'status'; asc: boolean }>({ k: 'id', asc: true })
   const s = scans.find((x) => x.id === id)
   const fs = useMemo(() => all.filter((f) => f.scanId === id && (!sp.get('w') || String(f.width) === sp.get('w')) && (!sp.get('type') || f.category === sp.get('type')) && (!sp.get('pred') || f.prediction === sp.get('pred')) && (!sp.get('status') || statusOf(f.id) === sp.get('status')) && (sp.get('unstable') !== '1' || f.unstable)), [all, id, sp, statusOf, data])
   if (!s) return <Empty title="Scan not found" actions={<Link className="btn" to="/scans">All scans</Link>} />
   const scanFs = all.filter((f) => f.scanId === id)
   const rows = [...fs].sort((a, b) => {
-    const v = (f: Finding) => sort.k === 'id' ? f.id : sort.k === 'width' ? f.width : sort.k === 'type' ? f.category : sort.k === 'pred' ? f.prediction : statusOf(f.id)
+    const v = (f: Finding) => sort.k === 'id' ? f.id : sort.k === 'width' ? f.width : sort.k === 'type' ? f.category : sort.k === 'pred' ? f.prediction : sort.k === 'severity' ? estimateSeverity(evidenceFor(data.journeyEvidence,f.id,mode==='demo')).score??-1 : statusOf(f.id)
     return (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : 0) * (sort.asc ? 1 : -1)
   })
   const setF = (k: string, v: string) => setSp((p) => { const n = new URLSearchParams(p); v ? n.set(k, v) : n.delete(k); return n })
@@ -164,6 +168,7 @@ export function ScanResults() {
           This only covers those widths and the checks enabled for this run. It does not show the page is free of layout failures.
         </Empty>
       ) : null}
+      <ResearchWorkflow findings={scanFs} link={scanFs[0]?`/scans/${scanFs[0].scanId}/review/${scanFs[0].id}`:'/review'}/>
       <div className="scan-results-matrix"><Section title="Viewport evidence matrix"><WidthMatrix scan={s} findings={scanFs} /></Section></div>
       <p className="meta mb-4">Predictions are machine output; review decisions are tracked separately. Select a prediction card to filter the {scanFs.length} recorded candidates.</p>
       <div className="scan-results-toolbar mb-3 flex flex-wrap items-center gap-2">
@@ -176,12 +181,12 @@ export function ScanResults() {
       {tab === 'raw' && (
         <div className="panel scan-results-table overflow-x-auto">
           <table className="w-full min-w-[720px] text-left"><caption className="sr-only">Findings</caption>
-            <thead><tr className="border-b border-line text-muted">{th('id', 'ID')}<th scope="col" className="p-3 font-medium">Finding</th>{th('width', 'Width')}{th('type', 'Type')}{th('pred', 'Prediction')}{th('status', 'Review')}</tr></thead>
+            <thead><tr className="border-b border-line text-muted">{th('id', 'ID')}<th scope="col" className="p-3 font-medium">Finding</th>{th('width', 'Width')}{th('type', 'Type')}{th('pred', 'Visual prediction')}{th('severity', 'Journey severity')}{th('status', 'Review')}</tr></thead>
             <tbody>{rows.map((f) => (
               <tr key={f.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-bg" onClick={() => nav(`/scans/${f.scanId}/review/${f.id}`)}>
                 <td className="mono p-3">{f.id}</td><td className="p-3"><Link className="font-medium text-primary underline" to={`/scans/${f.scanId}/review/${f.id}`} onClick={(e) => e.stopPropagation()}>{f.title}</Link></td>
-                <td className="mono p-3">{f.width}</td><td className="p-3 capitalize">{f.category}</td><td className="p-3"><PredictionBadge p={f.prediction} /></td><td className="p-3"><ReviewBadge d={statusOf(f.id)} /></td></tr>))}
-              {!rows.length && <tr><td colSpan={6} className="p-6 text-center text-muted">No candidates match the current filters.</td></tr>}</tbody></table>
+                <td className="mono p-3">{f.width}</td><td className="p-3 capitalize">{f.category}</td><td className="p-3"><PredictionBadge p={f.prediction} /></td><td className="p-3"><SeverityTag evidence={evidenceFor(data.journeyEvidence,f.id,mode==='demo')}/></td><td className="p-3"><ReviewBadge d={statusOf(f.id)} /></td></tr>))}
+              {!rows.length && <tr><td colSpan={7} className="p-6 text-center text-muted">No candidates match the current filters.</td></tr>}</tbody></table>
         </div>
       )}
       {tab === 'grouped' && (
