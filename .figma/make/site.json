@@ -1,0 +1,11 @@
+{
+  "title": "SmartUI QA",
+  "description": "Helps QA teams investigate responsive layout issues with screenshot, DOM and CSS evidence, review findings, and share clear reports.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

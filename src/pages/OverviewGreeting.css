@@ -1,0 +1,9 @@
+/* Centered, automatically updated command-center greeting. */
+.mission-overview .mission-heading { display:grid; grid-template-columns:minmax(0,1fr) minmax(160px,2fr) minmax(0,1fr); align-items:center; gap:8px; min-height:47px; margin-bottom:11px; }
+.mission-overview .mission-heading>.mission-greeting { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:9px; grid-column:2; min-width:0; text-align:center; }
+.mission-overview .mission-greeting h1 { font-size:clamp(23px,2.25vw,32px); line-height:1.2; font-weight:670; letter-spacing:-.045em; white-space:normal; text-align:center; color:var(--c-primary); }
+.mission-overview .mission-greeting::before,.mission-overview .mission-greeting::after { content:""; width:clamp(10px,2vw,36px); height:1px; flex-shrink:0; background:linear-gradient(90deg,transparent,var(--c-primary)); opacity:.55; }
+.mission-overview .mission-greeting::after { transform:rotate(180deg); }
+.dark .mission-overview .mission-greeting h1 { color:#c4f7fc; text-shadow:0 0 18px #6be7fb35; }
+.mission-overview .mission-heading-actions { grid-column:3; justify-self:end; flex-wrap:wrap; justify-content:flex-end; min-width:0; gap:6px; }
+@container(max-width:850px) { .mission-overview .mission-heading { grid-template-columns:1fr; justify-items:center; gap:7px; padding:3px 0; }.mission-overview .mission-heading>.mission-greeting,.mission-overview .mission-heading-actions { grid-column:1; justify-self:center; }.mission-overview .mission-heading-actions { justify-content:center; } }

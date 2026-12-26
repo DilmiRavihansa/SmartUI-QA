@@ -1,0 +1,174 @@
+import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Archive, ArrowLeft, ArrowRight, ArrowUpRight, Bot, CheckCircle2, ChevronRight, CloudUpload, Code2, FileArchive, FileText, FolderKanban, Globe2, Layers3, Monitor, Pencil, Play, Plus, RotateCcw, ScanLine, Search, ShieldAlert, Smartphone, Sparkles, X } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { Badge, Empty, PredictionBadge, fmtDate } from '../components/ui'
+import { Thumb } from '../components/PagePreview'
+import './Projects.css'
+import type { Project } from '../lib/fixtures'
+import { parseViewports, validateTarget } from '../lib/validate'
+
+function Form({ initial, onSave, onCancel }: { initial?: Project; onSave: (p: Omit<Project, 'id' | 'archived'>) => void; onCancel: () => void }) {
+  const [v, setV] = useState({ name: initial?.name ?? '', origin: initial?.origin ?? '', env: initial?.env ?? 'Staging', viewports: initial?.viewports ?? '360×800, 390×844, 768×1024, 1024×768, 1440×900', build: initial?.build ?? '' })
+  const [tried, setTried] = useState(false)
+  const errs = { name: v.name.trim() ? '' : 'Name is required.', origin: validateTarget(v.origin) ?? '', viewports: parseViewports(v.viewports) ? '' : 'Enter unique sizes from 200 to 4000 CSS px, such as 390x844, 1440x900.' }
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value })
+  return (
+    <form className="panel project-form mb-5 grid gap-4 p-5 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); setTried(true); if (!Object.values(errs).some(Boolean)) onSave({ ...v, name: v.name.trim(), origin: new URL(v.origin).origin }) }} aria-label={initial ? 'Edit project' : 'New project'}>
+      <div><label htmlFor="pn" className="font-medium">Display name</label><input id="pn" className="field" value={v.name} onChange={set('name')} aria-invalid={tried && !!errs.name} />{tried && errs.name && <p role="alert" className="meta !text-harm">{errs.name}</p>}</div>
+      <div><label htmlFor="po" className="font-medium">Permitted origin</label><input id="po" className="field mono" placeholder="https://example.com" value={v.origin} onChange={set('origin')} aria-invalid={tried && !!errs.origin} />{tried && errs.origin && <p role="alert" className="meta !text-harm">{errs.origin}</p>}</div>
+      <div><label htmlFor="pe" className="font-medium">Environment label</label><input id="pe" className="field" value={v.env} onChange={set('env')} /></div>
+      <div><label htmlFor="pb" className="font-medium">Build tag (optional)</label><input id="pb" className="field mono" value={v.build} onChange={set('build')} /></div>
+      <div className="md:col-span-2"><label htmlFor="pv" className="font-medium">Default viewport set</label><input id="pv" className="field mono" value={v.viewports} onChange={set('viewports')} aria-invalid={tried && !!errs.viewports} />{tried && errs.viewports && <p className="meta !text-harm" role="alert">{errs.viewports}</p>}</div>
+      <div className="flex gap-2 md:col-span-2"><button className="btn btn-primary" type="submit">{initial ? 'Save changes' : 'Create project'}</button><button type="button" className="btn" onClick={onCancel}>Cancel</button></div>
+    </form>
+  )
+}
+
+const PREVIEW_STAGES = [
+  { name: 'Prepare target', detail: 'Confirm project origin and selected viewports.' },
+  { name: 'Browser capture', detail: 'Collect screenshot and DOM evidence at each viewport.' },
+  { name: 'Detect UI problems', detail: 'Check visual overlaps, clipping, and horizontal overflow.' },
+  { name: 'Verify evidence', detail: 'Compare layout geometry and available pixel evidence.' },
+  { name: 'Evaluate user impact', detail: 'Review task context and predicted usability impact.' },
+  { name: 'Prepare review report', detail: 'Organize findings for human verification.' },
+]
+
+function ProjectWorkspace({ project, onSelect, projects = [], onCreate }: { project?: Project; onSelect?: (id: string) => void; projects?: Project[]; onCreate?: () => void }) {
+  const { scans, findings, mode, statusOf, liveAvailable } = useApp()
+  const runs = scans.filter(s => s.projectId === project?.id)
+  const run = runs[0]
+  const issues = findings.filter(f => f.scanId === run?.id)
+  const harmful = issues.filter(f => f.prediction === 'harmful').length
+  const pending = issues.filter(f => statusOf(f.id) === 'unreviewed').length
+  const [file, setFile] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const [fileError, setFileError] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const [step, setStep] = useState(-1)
+  const [filter, setFilter] = useState<'all' | 'harmful' | 'pending'>('all')
+  const working = step >= 0 && step < PREVIEW_STAGES.length
+  const finished = step === PREVIEW_STAGES.length
+  const isPreview = step >= 0
+  const shown = issues.filter(f => filter === 'all' || (filter === 'harmful' ? f.prediction === 'harmful' : statusOf(f.id) === 'unreviewed'))
+  const captureCount = run?.widths.filter(w => w.state === 'ok').length ?? 0
+  const coverage = run?.widths.length ? Math.round(captureCount / run.widths.length * 100) : 0
+  const viewportCount = project ? parseViewports(project.viewports)?.length ?? 0 : 0
+  useEffect(() => {
+    if (!working) return
+    const t = window.setTimeout(() => setStep(s => s + 1), 850)
+    return () => window.clearTimeout(t)
+  }, [step, working])
+  useEffect(() => {
+    if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) { setPreviewUrl(''); return }
+    const url = URL.createObjectURL(file); setPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  function chooseFile(f?: File) {
+    if (!f) return
+    if (!/\.(zip|rar|7z|png|jpe?g|webp)$/i.test(f.name)) { setFileError('Select a ZIP, RAR, 7z archive, or PNG, JPG, WEBP image.'); return }
+    setFileError(''); setFile(f); setStep(-1)
+  }
+  function drop(e: DragEvent<HTMLDivElement>) { e.preventDefault(); setDragging(false); chooseFile(e.dataTransfer.files[0]) }
+  return (
+    <section className="project-workstation" aria-label="Project AI QA workspace">
+      <div className="project-workstation-head">
+        <div className="project-workstation-title"><span className="project-head-icon"><ScanLine size={20}/></span><div><h2>Project analysis workspace</h2><p>{project ? project.name + ' / ' + project.env : 'Select or create a project to get started'}</p></div></div>
+        <div className="project-workstation-actions">
+          {onSelect && <label className="project-picker"><span className="sr-only">Select project for analysis</span><select className="field" value={project?.id ?? ''} onChange={e=>onSelect(e.target.value)} disabled={!projects.length}><option value="" disabled>Select project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+          <span className="project-worker-status"><span className={liveAvailable ? 'status-dot online' : 'status-dot'}/>{liveAvailable ? 'Worker reachable' : 'Worker disconnected'}</span>
+        </div>
+      </div>
+      <div className="project-station-grid">
+        <section className="project-station-panel project-source-panel">
+          <header className="project-panel-heading"><CloudUpload size={17}/><div><h3>Project source</h3><p>Target &amp; local attachments</p></div></header>
+          <div className="project-target">
+            <Globe2 size={17}/><div className="min-w-0"><small>PERMITTED ORIGIN</small><strong title={project?.origin}>{project?.origin ?? 'No project selected'}</strong></div>
+            {project && <Link to={`/projects/${project.id}`} aria-label="Project details"><ArrowUpRight size={15}/></Link>}
+          </div>
+          <div className={`project-dropzone ${dragging ? 'is-dragging' : ''} ${file ? 'has-attachment' : ''}`} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={drop}>
+            <input ref={input} type="file" accept=".zip,.rar,.7z,.png,.jpg,.jpeg,.webp" className="sr-only" tabIndex={-1} id="project-attachment" aria-label="Choose local project archive or screenshot" onChange={e=>{chooseFile(e.target.files?.[0]);e.target.value=''}}/>
+            {file ? <div className="project-attachment">
+              {previewUrl ? <img src={previewUrl} alt="Selected local screenshot preview"/> : <span className="project-upload-icon"><FileArchive size={29}/></span>}
+              <strong title={file.name}>{file.name}</strong><span>{file.size < 1024*1024 ? Math.max(1,Math.round(file.size/1024))+' KB' : (file.size/(1024*1024)).toFixed(1)+' MB'} · Local attachment</span>
+              <div className="project-attachment-actions"><button type="button" onClick={()=>input.current?.click()}>Replace</button><button type="button" onClick={()=>{setFile(null);setStep(-1);setFileError('')}}><X size={13}/> Remove</button></div>
+            </div> : <button type="button" onClick={()=>input.current?.click()} className="project-drop-action"><span className="project-upload-icon"><CloudUpload size={28}/></span><strong>Drop project files here</strong><span>or <b>browse files</b></span><small>ZIP, RAR, 7z, PNG, JPG, WEBP</small></button>}
+          </div>
+          {fileError && <p className="project-file-error" role="alert">{fileError}</p>}
+          <p className="project-source-note"><ShieldAlert size={14}/> Files stay in your browser. Archive analysis is not connected.</p>
+          <div className="project-source-stats"><div><Monitor size={15}/><strong>{viewportCount}</strong><span>Viewports</span></div><div><Layers3 size={15}/><strong>{runs.length}</strong><span>Scan records</span></div></div>
+          {project && !project.archived ? <Link to={`/scans/new?project=${project.id}`} className="project-action-primary"><ScanLine size={16}/> Configure UI scan <ArrowRight size={16}/></Link> : !project && onCreate ? <button className="project-action-primary" onClick={onCreate}><Plus size={16}/> Create project <ArrowRight size={16}/></button> : <span className="project-archived-note">Restore this project to configure a new scan.</span>}
+        </section>
+        <section className="project-station-panel project-agent-panel">
+          <header className="project-panel-heading"><Bot size={17}/><div><h3>AI QA agent</h3><p>{isPreview ? 'Frontend workflow preview' : run ? 'Recorded scan pipeline' : 'Awaiting project scan'}</p></div><span className={`project-agent-badge ${working ? 'agent-processing' : ''}`}><span className="status-dot online"/>{working ? 'Preview running' : finished ? 'Preview done' : 'Standby'}</span></header>
+          <div className={`project-agent-visual ${working ? 'bot-working' : ''}`} aria-hidden="true">
+            <div className="project-agent-grid"/><div className="bot-orbit bot-orbit-outer"/><div className="bot-orbit bot-orbit-inner"/><div className="bot-radar"/>
+            <div className="qa-bot"><span className="bot-antenna"/><span className="bot-ear bot-ear-left"/><span className="bot-ear bot-ear-right"/><div className="bot-head"><div className="bot-face"><span className="bot-eye"/><span className="bot-eye"/><span className="bot-smile"/></div><span className="bot-head-line"/></div><span className="bot-body-glow"/></div>
+            <span className="agent-node agent-node-left"/><span className="agent-node agent-node-right"/>
+            <div className="agent-visual-label">SMARTUI / QA AGENT</div>
+          </div>
+          <div className="project-agent-message" role="status"><Sparkles size={14}/>{working ? PREVIEW_STAGES[step].detail : finished ? 'Preview complete. No new findings were generated.' : run ? `${run.run}: ${run.stages.filter(s=>s.done).length}/${run.stages.length} recorded stages complete.` : 'Ready to preview the analysis workflow.'}</div>
+          <div className="project-agent-stages">
+            {(isPreview || !run ? PREVIEW_STAGES.map((s,i)=>({name:s.name,done:step>i,active:step===i})) : run.stages.map(s=>({name:s.name,done:s.done,active:false}))).map((s,i)=><div key={s.name} className={`project-stage ${s.active?'stage-active':''} ${s.done?'stage-completed':''}`}><span className="project-stage-number">{s.done?<CheckCircle2 size={15}/>:String(i+1).padStart(2,'0')}</span><strong>{s.name}</strong><span>{s.done?'Done':s.active?'Previewing':'Waiting'}</span></div>)}
+          </div>
+          <div className="project-agent-controls"><button type="button" className="project-preview-btn" onClick={()=>setStep(working?-1:0)}>{working?<X size={15}/>:<Play size={15}/>} {working?'Stop preview':finished?'Replay workflow':'Preview AI workflow'}</button>{run && isPreview && <button type="button" className="project-reset-btn" onClick={()=>setStep(-1)}>Show scan</button>}</div>
+        </section>
+        <section className="project-station-panel project-issues-panel">
+          <header className="project-panel-heading"><ShieldAlert size={17}/><div><h3>Detected UI issues</h3><p>{run ? mode==='demo'?'Existing demo scan':'Recorded scan findings':'No scan results'}</p></div><span className="project-issue-count">{issues.length}</span></header>
+          <div className="project-issue-metrics"><button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}><strong>{issues.length}</strong><span>All</span></button><button type="button" className="issue-harmful-stat" aria-pressed={filter==='harmful'} onClick={()=>setFilter('harmful')}><strong>{harmful}</strong><span>Likely harmful</span></button><button type="button" className="issue-pending-stat" aria-pressed={filter==='pending'} onClick={()=>setFilter('pending')}><strong>{pending}</strong><span>Pending</span></button></div>
+          <div className="project-issues-list">
+            {shown.length ? shown.map(f=><Link key={f.id} to={`/scans/${f.scanId}/review/${f.id}`} className="project-issue-item"><div className="project-issue-thumb"><Thumb f={f} size={58}/></div><div className="project-issue-info"><strong>{f.title}</strong><span className="project-issue-meta">{f.id} · {f.width}px · {f.category}</span><PredictionBadge p={f.prediction}/></div><ChevronRight size={14}/></Link>) : <div className="project-no-issues"><span><Search size={26}/></span><strong>{issues.length ? 'No matching issues' : 'No recorded findings yet'}</strong><p>{issues.length ? 'Choose another filter.' : 'Select a project with scan results or configure a scan.'}</p></div>}
+          </div>
+          <div className="project-coverage"><div><span>Capture coverage</span><strong>{run ? coverage+'%' : '—'}</strong></div><div className="project-coverage-track"><span style={{width:`${coverage}%`}}/></div><small>{run ? `${captureCount}/${run.widths.length} viewports · ${run.run}` : 'No capture recorded'}</small></div>
+          {run && <Link className="project-action-secondary" to={`/scans/${run.id}/results`}>View scan evidence <ArrowRight size={15}/></Link>}
+        </section>
+      </div>
+    </section>
+  )
+}
+
+export function ProjectList() {
+  const { data, update, projectCreate, say, scans, mode } = useApp()
+  const [sp, setSp] = useSearchParams()
+  const [edit, setEdit] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
+  const [query, setQuery] = useState('')
+  const [selectedId,setSelectedId] = useState('')
+  const active = data.projects.filter(p=>!p.archived)
+  const selected = active.find(p=>p.id===selectedId) ?? active[0]
+  const list = data.projects.filter(p=>p.archived===showArchived && (p.name+' '+p.origin+' '+p.env).toLowerCase().includes(query.trim().toLowerCase()))
+  const editing = data.projects.find(p=>p.id===edit)
+  function create() { setEdit(null); setSp({new:'1'}) }
+  function archive(p:Project) { void update(d=>({...d,projects:d.projects.map(x=>x.id===p.id?{...x,archived:true}:x)}));setConfirm(null);say('Project archived') }
+  return (
+    <div className="projects-page">
+      <header className="project-page-heading"><div><div className="project-kicker"><FolderKanban size={14}/> Project workspace</div><h1>Projects</h1><p>Manage application targets and investigate UI quality in one workspace.</p></div><button className="btn btn-primary" onClick={create}><Plus size={17}/> New project</button></header>
+      {sp.get('new') && <Form onCancel={()=>setSp({})} onSave={p=>{projectCreate(p);setSp({});say('Project created')}}/>}
+      {editing && <Form key={editing.id} initial={editing} onCancel={()=>setEdit(null)} onSave={p=>{void update(d=>({...d,projects:d.projects.map(x=>x.id===edit?{...x,...p}:x)}));setEdit(null);say('Project saved')}}/>}
+      <ProjectWorkspace key={mode+':'+(selected?.id??'none')} project={selected} projects={active} onSelect={setSelectedId} onCreate={create}/>
+      <section className="project-directory">
+        <div className="project-directory-head"><div><h2>Project directory <span>{data.projects.length}</span></h2><p>Choose a target to focus its analysis workspace.</p></div><div className="project-directory-tools"><div className="project-search"><Search size={15}/><input aria-label="Search projects" placeholder="Search projects" value={query} onChange={e=>setQuery(e.target.value)}/></div><div className="project-directory-tabs" role="group" aria-label="Project status"><button aria-pressed={!showArchived} onClick={()=>setShowArchived(false)}>Active <span>{active.length}</span></button><button aria-pressed={showArchived} onClick={()=>setShowArchived(true)}>Archived <span>{data.projects.length-active.length}</span></button></div></div></div>
+        {!list.length ? <Empty title={query ? 'No matching projects' : showArchived ? 'No archived projects' : 'No projects yet'} actions={query ? <button className="btn" onClick={()=>setQuery('')}>Clear search</button> : !showArchived ? <button className="btn btn-primary" onClick={create}>New project</button> : undefined}>A project stores a permitted origin and default viewports for scans.</Empty> : <div className="project-directory-grid">{list.map(p=>{
+          const runs=scans.filter(s=>s.projectId===p.id)
+          return <article key={p.id} className={`panel project-directory-card ${selected?.id===p.id?'is-selected':''}`}><div className="project-card-top"><span className="project-card-icon"><Globe2 size={22}/></span><div className="min-w-0 flex-1"><Link className="project-card-name" to={`/projects/${p.id}`}>{p.name}</Link><span className="project-card-origin" title={p.origin}>{p.origin}</span></div><Badge tone={p.archived?'neutral':'primary'}>{p.archived?'Archived':p.env}</Badge></div><div className="project-card-details"><span><Monitor size={15}/>{parseViewports(p.viewports)?.length??0} viewports</span><span><ScanLine size={15}/>{runs.length} scans</span><span><Code2 size={15}/>{p.build||'No build tag'}</span></div><div className="project-card-actions">{!p.archived && <button className="btn btn-sm" onClick={()=>setSelectedId(p.id)} aria-pressed={selected?.id===p.id} disabled={selected?.id===p.id}>{selected?.id===p.id?<><CheckCircle2 size={14}/> Selected</>:<><ScanLine size={14}/> Select</>}</button>}<Link className="btn btn-sm" to={`/projects/${p.id}`}>Open <ArrowUpRight size={14}/></Link><button className="btn btn-sm" onClick={()=>{setSp({});setEdit(p.id)}} aria-label={`Edit ${p.name}`}><Pencil size={14}/> Edit</button>{p.archived?<button className="btn btn-sm" onClick={()=>{void update(d=>({...d,projects:d.projects.map(x=>x.id===p.id?{...x,archived:false}:x)}));say('Project restored')}}><RotateCcw size={14}/> Restore</button>:<button className="btn btn-sm" onClick={()=>setConfirm(p.id)} aria-label={`Archive ${p.name}`}><Archive size={14}/></button>}</div>{confirm===p.id&&<div className="project-archive-confirm"><span>Archive {p.name}?</span><button className="btn btn-sm !text-harm" onClick={()=>archive(p)}>Confirm archive</button><button className="btn btn-sm" onClick={()=>setConfirm(null)}>Keep</button></div>}</article>
+        })}</div>}
+      </section>
+    </div>
+  )
+}
+
+export function ProjectDetail() {
+  const { id } = useParams()
+  const { data, scans, mode } = useApp()
+  const p=data.projects.find(x=>x.id===id)
+  if (!p) return <Empty title="Project not found" actions={<Link className="btn" to="/projects">All projects</Link>}/>
+  const runs=scans.filter(s=>s.projectId===p.id)
+  const lastOk=runs.find(s=>s.widths.some(w=>w.state==='ok'))
+  return <div className="projects-page"><Link to="/projects" className="project-back"><ArrowLeft size={15}/> All projects</Link><header className="project-page-heading"><div><div className="project-kicker"><FolderKanban size={14}/> {p.archived?'Archived project':'Project workspace'}</div><h1>{p.name}</h1><p>{p.origin}</p></div>{p.archived?<Badge tone="neutral">Archived</Badge>:<Link className="btn btn-primary" to={`/scans/new?project=${p.id}`}><ScanLine size={17}/> New scan</Link>}</header>
+    <ProjectWorkspace key={mode+':'+p.id} project={p}/>
+    <div className="project-detail-grid"><section className="panel project-detail-panel"><h2>Project configuration</h2><dl>{([['Environment',p.env],['Build tag',p.build||'Not set'],['Last successful capture',lastOk?fmtDate(lastOk.date):'None yet']] as const).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><h3>Default viewports</h3><div className="project-viewport-list">{parseViewports(p.viewports)?.map(v=><span key={v.w+'x'+v.h}>{v.w<600?<Smartphone size={14}/>:<Monitor size={14}/>} {v.w} × {v.h}</span>)??<span>No valid viewport set</span>}</div></section>
+    <section className="panel project-detail-panel"><h2>Run history</h2>{runs.length?<div className="project-run-list">{runs.map(s=><div key={s.id} className="project-run-row"><span className="project-run-icon"><ScanLine size={19}/></span><div className="min-w-0 flex-1"><Link to={`/scans/${s.id}`} className="font-semibold">{s.run}</Link><span className="meta block">{fmtDate(s.date)}</span></div><Badge tone={s.status==='partial'?'warn':s.status==='complete'?'ok':'primary'}>{s.status}</Badge><div className="project-run-actions"><Link className="btn btn-sm" to={`/scans/${s.id}/results`}>Results</Link><Link className="btn btn-sm" to={`/reports/${s.id.replace('scan','rep')}`}>Report</Link></div></div>)}</div>:<p className="text-muted mt-3">Run history appears after the first scan.</p>}</section></div>
+  </div>
+}
