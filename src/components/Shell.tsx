@@ -21,6 +21,7 @@ const groups:{title:string;items:NavItem[]}[] = [
     {to:'/projects',label:'Projects',icon:FolderKanban,keywords:'application workspace'},
     {to:'/scans',label:'Scans',icon:ScanLine,keywords:'capture history detection'},
     {to:'/review',label:'Review',icon:ListChecks,keywords:'findings issues verification'},
+    {to:'/severity',label:'Severity Analysis',icon:Gauge,keywords:'user journey impact recovery effort ai severity prediction research assessment'},
     {to:'/reports',label:'Reports',icon:FileText,keywords:'export evidence report'},
   ]},
   {title:'Research',items:[
@@ -118,7 +119,7 @@ function CommandLauncher({open,onClose}:{open:boolean;onClose:()=>void}) {
 
 const crumbs:Record<string,[string,{label:string;to:string}|null]>={
   overview:['Command center',{label:'New scan',to:'/scans/new'}],projects:['Projects',null],scans:['Scans',null],
-  review:['Review',null],reports:['Reports',null],dataset:['Dataset',null],experiments:['Experiments',null],settings:['Settings',null],
+  review:['Review',null],severity:['Severity Analysis',null],reports:['Reports',null],dataset:['Dataset',null],experiments:['Experiments',null],settings:['Settings',null],
 }
 export default function Shell({children}:{children:ReactNode}) {
   const loc=useLocation(),nav=useNavigate()

@@ -1,3 +1,4 @@
+import { severityUrl } from '../lib/severityNavigation'
 import { ResearchWorkflow, SeverityTag } from '../components/JourneyResearch'
 import { evidenceFor, estimateSeverity } from '../lib/severity'
 import { useMemo, useState, type ReactNode } from 'react'
@@ -101,7 +102,7 @@ export function ScanList() {
       </div>
       <div className="scan-command-foot"><span>{mode==='demo'?'Demo workspace · Simulated measurements':'Real workspace · Recorded data'}</span><span>Capture status reflects recorded data, not a simulated live scan.</span></div>
     </section>
-    <ResearchWorkflow findings={scan?findings.filter(f=>f.scanId===scan.id):[]}/>
+    <ResearchWorkflow findings={scan?findings.filter(f=>f.scanId===scan.id):[]} scanId={scan?.id}/>
     {scan&&<><section className="scan-evidence-section"><div className="scan-section-head"><div><h2>Viewport capture health</h2><p>{scan.run} · Evidence availability by screen size</p></div><Link to={`/scans/${scan.id}`} className="scan-text-link">Capture details <ArrowRight size={14}/></Link></div><CaptureGrid scan={scan}/></section><ScanFindingPreview scan={scan}/></>}
   </div>
 }
@@ -128,7 +129,7 @@ export function ScanActivity() {
     </section>
     <section className="scan-evidence-section"><div className="scan-section-head"><div><h2>Viewport evidence</h2><p>{done} of {s.widths.length} captured</p></div></div><CaptureGrid scan={s} detailed/></section>
     <p className="meta mt-3">Blocked targets (private, loopback, link-local and metadata addresses) are rejected before capture. None occurred in this scan.</p>
-    <ResearchWorkflow findings={fs}/>
+    <ResearchWorkflow findings={fs} scanId={s.id}/>
     <ScanFindingPreview scan={s}/>
   </div>
 }
@@ -156,7 +157,7 @@ export function ScanResults() {
   const qs = sp.toString()
   return (
     <div className="scan-page scan-results-page">
-      <ScanHeading title={`${s.run} results`} sub={<span className="mono break-all">{s.url}</span>} back="/scans" actions={<><Link className="btn" to={`/scans/${s.id}`}><Activity size={15}/> Scan activity</Link><Link className="btn btn-primary" to={`/reports/${s.id.replace('scan', 'rep')}${qs ? `?${qs}` : ''}`}><FileText size={16}/> Create report</Link></>} />
+      <ScanHeading title={`${s.run} results`} sub={<span className="mono break-all">{s.url}</span>} back="/scans" actions={<><Link className="btn" to={`/scans/${s.id}`}><Activity size={15}/> Scan activity</Link><Link className="btn" to={severityUrl({scanId:s.id})}><ShieldAlert size={16}/> Severity Analysis</Link><Link className="btn btn-primary" to={`/reports/${s.id.replace('scan', 'rep')}${qs ? `?${qs}` : ''}`}><FileText size={16}/> Create report</Link></>} />
       <div className="scan-summary-grid scan-results-summary">
         <div className="panel scan-summary-card scan-tone-cyan"><span className="scan-metric-icon"><Crosshair size={20}/></span><div><span>Recorded candidates</span><strong>{scanFs.length}</strong></div></div>
         {preds.map(x=><button type="button" key={x.p} onClick={()=>setF('pred',sp.get('pred')===x.p?'':x.p)} aria-pressed={sp.get('pred')===x.p} className={`panel scan-summary-card scan-tone-${x.p==='harmful'?'red':x.p==='harmless'?'green':'amber'}`}><span className="scan-metric-icon"><ShieldAlert size={20}/></span><div><span>{x.p==='harmful'?'Likely harmful':x.p==='harmless'?'Likely harmless':'Uncertain'}</span><strong>{x.n}</strong></div></button>)}
@@ -168,7 +169,7 @@ export function ScanResults() {
           This only covers those widths and the checks enabled for this run. It does not show the page is free of layout failures.
         </Empty>
       ) : null}
-      <ResearchWorkflow findings={scanFs} link={scanFs[0]?`/scans/${scanFs[0].scanId}/review/${scanFs[0].id}`:'/review'}/>
+      <ResearchWorkflow findings={scanFs} scanId={s.id}/>
       <div className="scan-results-matrix"><Section title="Viewport evidence matrix"><WidthMatrix scan={s} findings={scanFs} /></Section></div>
       <p className="meta mb-4">Predictions are machine output; review decisions are tracked separately. Select a prediction card to filter the {scanFs.length} recorded candidates.</p>
       <div className="scan-results-toolbar mb-3 flex flex-wrap items-center gap-2">
@@ -185,7 +186,7 @@ export function ScanResults() {
             <tbody>{rows.map((f) => (
               <tr key={f.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-bg" onClick={() => nav(`/scans/${f.scanId}/review/${f.id}`)}>
                 <td className="mono p-3">{f.id}</td><td className="p-3"><Link className="font-medium text-primary underline" to={`/scans/${f.scanId}/review/${f.id}`} onClick={(e) => e.stopPropagation()}>{f.title}</Link></td>
-                <td className="mono p-3">{f.width}</td><td className="p-3 capitalize">{f.category}</td><td className="p-3"><PredictionBadge p={f.prediction} /></td><td className="p-3"><SeverityTag evidence={evidenceFor(data.journeyEvidence,f.id,mode==='demo')}/></td><td className="p-3"><ReviewBadge d={statusOf(f.id)} /></td></tr>))}
+                <td className="mono p-3">{f.width}</td><td className="p-3 capitalize">{f.category}</td><td className="p-3"><PredictionBadge p={f.prediction} /></td><td className="p-3"><Link className="journey-severity-link" to={severityUrl({scanId:f.scanId,findingId:f.id})} onClick={e=>e.stopPropagation()} aria-label={`Assess severity of ${f.title}`}><SeverityTag evidence={evidenceFor(data.journeyEvidence,f.id,mode==='demo')}/><ChevronRight size={14}/></Link></td><td className="p-3"><ReviewBadge d={statusOf(f.id)} /></td></tr>))}
               {!rows.length && <tr><td colSpan={7} className="p-6 text-center text-muted">No candidates match the current filters.</td></tr>}</tbody></table>
         </div>
       )}

@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Provider, useApp } from './lib/store'
 import Shell from './components/Shell'
 import Overview from './pages/Overview'
+import SeverityAnalysis from './pages/SeverityAnalysis'
 import Review, { ReviewEmpty } from './pages/Review'
 import { ScanActivity, ScanList, ScanResults } from './pages/Scans'
 import NewScan from './pages/NewScan'
@@ -31,6 +32,7 @@ export default function App() {
             <Route path="/scans/:id/results" element={<ScanResults />} />
             <Route path="/scans/:id/review/:findingId" element={<Review />} />
             <Route path="/review" element={<ReviewEntry />} />
+            <Route path="/severity" element={<SeverityAnalysis />} />
             <Route path="/reports" element={<ReportList />} />
             <Route path="/reports/:id" element={<ReportView />} />
             <Route path="/dataset" element={<Dataset />} />

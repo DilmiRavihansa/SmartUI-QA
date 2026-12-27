@@ -1,3 +1,4 @@
+import { severityUrl } from '../lib/severityNavigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Bot, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Columns2, Crop, Fullscreen, ListChecks, ListFilter, Maximize, Menu, Monitor, Radar, RotateCcw, Search, ShieldAlert, X, ZoomIn, ZoomOut } from 'lucide-react'
@@ -215,6 +216,7 @@ export default function Review() {
         </div>
         <div className="review-top-actions">
           <span className="review-demo"><span/> Demo evidence</span>
+          <Link className="review-back" to={severityUrl({scanId:f.scanId,findingId:f.id})}><ShieldAlert size={15}/> Severity Analysis</Link>
           <Link className="review-back" to={`/scans/${id}/results`}><ArrowLeft size={15}/> Scan results</Link>
         </div>
       </header>

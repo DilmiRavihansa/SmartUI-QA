@@ -116,7 +116,7 @@ export default function Overview() {
     if (!value) return
     if (timer.current) clearTimeout(timer.current)
     if (speechRef.current && speechAvailable) window.speechSynthesis.cancel()
-    const destinations: Record<string, string> = { 'new scan': '/scans/new', scan: '/scans/new', review: reviewLink, results, projects: '/projects', reports: '/reports', settings: '/settings' }
+    const destinations: Record<string, string> = { 'new scan': '/scans/new', scan: '/scans/new', review: reviewLink, results, severity:'/severity', 'severity analysis':'/severity', projects: '/projects', reports: '/reports', settings: '/settings' }
     if (destinations[value]) { playSignal(); navigate(destinations[value]); return }
     setCommand('')
     if (!['status', 'help', 'diagnostics'].includes(value)) {
@@ -140,6 +140,7 @@ export default function Overview() {
   const quick = [
     { label: 'New scan', to: '/scans/new', icon: ScanLine },
     { label: 'Review findings', to: reviewLink, icon: ListChecks },
+    { label: 'Severity Analysis', to: '/severity', icon: ShieldAlert },
     { label: 'Open projects', to: '/projects', icon: FolderKanban },
     { label: 'View reports', to: '/reports', icon: FileText },
   ]
@@ -161,7 +162,7 @@ export default function Overview() {
         </div>
       </div>
 
-      <ResearchWorkflow findings={current} link={reviewLink}/>
+      <ResearchWorkflow findings={current} scanId={run?.id}/>
       <div className="mission-grid">
         <section className="mission-panel mission-pipeline">
           <header className="mission-panel-heading"><h2><Radio size={14} /> QA pipeline</h2>{run && <span className="mission-tiny">{run.stages.filter(s => s.done).length}/{run.stages.length}</span>}</header>
